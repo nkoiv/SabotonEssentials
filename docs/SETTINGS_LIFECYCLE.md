@@ -39,7 +39,8 @@ Core calls each module's current `GetOptionsSchema` and saves non-transient
 options that have a key and getter. It also saves `GetPersistentState()` as
 the module's `state`, if provided. Unknown modules and keys from a previous
 database are not copied forward. A module without a schema or persistent state
-is omitted.
+is omitted. Schemas are rebuilt on each save and restore rather than cached,
+because some modules generate options dynamically.
 
 Option schemas are also consumed by the settings UI, and their setters may have
 side effects. When changing a schema or restore ordering, keep the existing

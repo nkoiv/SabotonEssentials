@@ -15,21 +15,46 @@ end
 local persistenceReady = false
 local applyingSettings = false
 
+local function snapshotModule(module)
+    local values
+    if module.GetOptionsSchema then
+        values = {}
+        for _, spec in ipairs(module:GetOptionsSchema().options or {}) do
+            if spec.get and spec.key and not spec.transient then
+                values[spec.key] = spec.get()
+            end
+        end
+    end
+    if module.GetPersistentState then
+        values = values or {}
+        values.state = module:GetPersistentState()
+    end
+    return values
+end
+
+local function acceptsSavedValue(spec, value)
+    local expected = spec.type == "checkbox" and "boolean" or spec.type == "slider" and "number" or "string"
+    return type(value) == expected
+        and (expected ~= "number" or (value == value and math.abs(value) < math.huge))
+end
+
+local function restoreModule(module, values)
+    if module.LoadPersistentState then module:LoadPersistentState(values.state) end
+    if module.GetOptionsSchema then
+        for _, spec in ipairs(module:GetOptionsSchema().options or {}) do
+            local value = values[spec.key]
+            if not spec.transient and spec.set and acceptsSavedValue(spec, value) then
+                spec.set(value)
+            end
+        end
+    end
+end
+
 function addon.SaveSettings()
     if not persistenceReady or applyingSettings then return end
     local data = { version = 1, modules = {} }
     for name, module in pairs(addon.modules) do
-        if module.GetOptionsSchema then
-            local values = {}
-            for _, spec in ipairs(module:GetOptionsSchema().options or {}) do
-                if spec.get and spec.key and not spec.transient then values[spec.key] = spec.get() end
-            end
-            data.modules[name] = values
-        end
-        if module.GetPersistentState then
-            data.modules[name] = data.modules[name] or {}
-            data.modules[name].state = module:GetPersistentState()
-        end
+        data.modules[name] = snapshotModule(module)
     end
     SabotonEssentialsDB = data
 end
@@ -41,14 +66,7 @@ function addon.ApplySettings(data)
     for name, module in pairs(addon.modules) do
         local values = modules[name]
         if type(values) == "table" then
-            if module.LoadPersistentState then module:LoadPersistentState(values.state) end
-            if module.GetOptionsSchema then
-                for _, spec in ipairs(module:GetOptionsSchema().options or {}) do
-                    local value = values[spec.key]
-                    local expected = spec.type == "checkbox" and "boolean" or spec.type == "slider" and "number" or "string"
-                    if not spec.transient and spec.set and type(value) == expected and (expected ~= "number" or (value == value and math.abs(value) < math.huge)) then spec.set(value) end
-                end
-            end
+            restoreModule(module, values)
         end
     end
     applyingSettings = false
