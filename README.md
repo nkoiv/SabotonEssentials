@@ -2,6 +2,14 @@
 
 A modular World of Warcraft Forever addon with party cooldown tracking, combat alerts, gathering and mob timers, chat-tab visibility, tank-target nameplate marks, Spy enhancements, and creature links. Configure it through Options or `/saboton` commands.
 
+## Getting started
+
+1. Follow [Installation](#installation), then open `/saboton options` or use the minimap button.
+2. Read [Modules](#modules) for feature defaults and limitations. Party Cooldowns display is off by default, but cooldown sharing is on.
+3. Use [Commands](#commands) for the slash-command reference and [Configuration](#configuration) for saved-settings limitations.
+
+For contributors: [technical notes](#technical-notes), [tests](#tests), [live-testing checklist](docs/LIVE_TESTING.md), [settings lifecycle](docs/SETTINGS_LIFECYCLE.md), and [releases](#releases).
+
 ## AI disclaimer
 
 Generative AI was heavily utilized in creation of this mod and the modules below.
@@ -361,6 +369,8 @@ Party-cooldown tests cover state freshness at the exact 180-second boundary, unk
 The guild-sync tests simulate multiple clients, restrictions, lost data/ACKs, throttling, concurrent initiators, invalid records, and transfer limits. Run `tests/test_guild_sync.lua` for the transport, `tests/test_guild_sync_recovery.lua` for twenty-client bursts, disconnects/reconnects and exact idle-timeout boundaries, `tests/test_spy_enhancement.lua` for the Spy adapter, and `tests/test_spy_options.lua` for modern/fallback dashboard controls, alongside the persistence/core tests. Basic two-client transfers were confirmed in-game on beta.3; twenty-client load, Forever sender/receiver combat, roster behavior, and visual layout still require in-game validation before release.
 
 The recovery tests verify bounded queue drainage and successful transfers under simulated conditions, not guaranteed all-to-all convergence or real server throughput.
+
+Use the [live-testing checklist](docs/LIVE_TESTING.md) to record client and scenario details for the Forever-specific checks that mocks cannot verify.
 
 ## Releases
 
