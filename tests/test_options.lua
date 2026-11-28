@@ -3,6 +3,7 @@ local addon = { modules = {}, SaveSettings = noop, Print = function(message) err
 function addon.RegisterModule(key, module) addon.modules[key] = module end
 assert(loadfile("src/Support/Spells.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/TimerBars.lua"))("SabotonEssentials", addon)
+assert(loadfile("src/Support/NameplateBars.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/PartyCooldowns.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/CooldownSync.lua"))("SabotonEssentials", addon)
 C_Spell = { GetSpellName = function(id) return tostring(id) end }

@@ -11,6 +11,7 @@
 src\Core.lua
 src\Support\Spells.lua
 src\Support\TimerBars.lua
+src\Support\NameplateBars.lua
 src\Support\PartyCooldowns.lua
 src\Support\CooldownSync.lua
 src\Modules\SqueakyToy.lua

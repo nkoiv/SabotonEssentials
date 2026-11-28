@@ -137,6 +137,7 @@ function UnitIsUnit(a, b) return unitIsUnit[a .. "|" .. b] end
 local messages = {}
 local addon = { Print = function(message) messages[#messages + 1] = message end,
     RegisterModule = function(_, value) module = value end }
+assert(loadfile("src/Support/NameplateBars.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Modules/TankTarget.lua"))("SabotonEssentials", addon)
 assert(module, "module registered")
 

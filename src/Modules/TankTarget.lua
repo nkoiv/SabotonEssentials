@@ -5,6 +5,7 @@ local _, addon = ...
 -- Credit: the tank-detection and secret-safe nameplate-matching logic is based on
 -- the ScryWoW addon (Combat.lua, "the tank's target"), which had this feature first.
 local TankTarget = {}
+local nameplateBars = addon.NameplateBars
 
 local DEBUG = false
 local forceShields = false
@@ -393,53 +394,6 @@ local function applyShieldArt(texture)
     end
 end
 
--- Probes nameplate-addon health-bar containers before scanning children, so the
--- mark anchors to whatever bar is actually visible (Plater/ElvUI/KUI/TidyPlates).
-local BAR_CONTAINER_KEYS = { "UnitFrame", "unitFrame", "PlaterUnitFrame", "kui", "UnitFrameElvUI", "extended" }
-
-local function containerBar(container)
-    if type(container) ~= "table" then return nil end
-    local bar = container.healthBar or container.HealthBar or container.Health or container.health
-    if type(bar) == "table" and bar.IsVisible then
-        local ok, visible = pcall(bar.IsVisible, bar)
-        if ok and plain(visible) and visible then return bar end
-    end
-    return nil
-end
-
-local function scanForBar(frame, depth)
-    if type(frame) ~= "table" or depth > 3 or not frame.GetChildren then return nil end
-    local best, bestWidth = nil, 0
-    for _, child in ipairs({ frame:GetChildren() }) do
-        if type(child) == "table" then
-            local candidate
-            if child.GetObjectType and child.IsVisible then
-                local okType, objectType = pcall(child.GetObjectType, child)
-                local okVisible, visible = pcall(child.IsVisible, child)
-                if okType and objectType == "StatusBar" and okVisible and plain(visible) and visible then
-                    candidate = child
-                end
-            end
-            candidate = candidate or scanForBar(child, depth + 1)
-            if candidate and candidate.GetWidth then
-                local ok, width = pcall(candidate.GetWidth, candidate)
-                if ok and plain(width) and width > bestWidth then
-                    best, bestWidth = candidate, width
-                end
-            end
-        end
-    end
-    return best
-end
-
-local function visibleBar(plate)
-    for _, key in ipairs(BAR_CONTAINER_KEYS) do
-        local bar = containerBar(plate[key])
-        if bar then return bar end
-    end
-    return scanForBar(plate, 1)
-end
-
 local function pulseGlow(mark, elapsed)
     mark.pulse = mark.pulse + elapsed
     mark.glow:SetAlpha(0.35 + 0.3 * (1 + math.sin(mark.pulse * 4)) / 2)
@@ -509,7 +463,7 @@ local function refreshMark(mark, shared)
     mark.glow:SetSize(size * 1.5, size * 1.5)
 
     local plate = mark:GetParent()
-    local bar = visibleBar(plate)
+    local bar = nameplateBars.FindVisible(plate)
     if bar ~= mark.anchorBar or not mark.anchored then
         mark:ClearAllPoints()
         if bar then
