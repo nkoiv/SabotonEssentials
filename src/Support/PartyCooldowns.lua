@@ -15,7 +15,7 @@ Tracker.presets = {
       ids = { 20707, 20762, 20763, 20764, 20765 }, items = { 5232, 16892, 16893, 16895, 16896 } },
     { key = "tranquility", name = "Tranquility", class = "DRUID", category = "Utility", minLevel = 30,
       duration = 300, ids = { 740, 8918, 9862, 9863 } },
-    { key = "manatide", name = "Mana Tide Totem", class = "SHAMAN", category = "Utility", minLevel = 1,
+    { key = "manatide", name = "Mana Tide Totem", class = "SHAMAN", category = "Utility", minLevel = 1, talent = true,
       duration = 300, ids = { 16190, 17354, 17359 } },
     { key = "layonhands", name = "Lay on Hands", class = "PALADIN", category = "Defensive", minLevel = 10, duration = 1200,
       ids = { 633, 2800, 10310 } },
@@ -25,25 +25,25 @@ Tracker.presets = {
       minLevel = 36, duration = 180, effectDuration = 10, effectOnCaster = true, ids = { 22842 } },
     { key = "barkskin", name = "Barkskin", class = "DRUID", category = "Defensive", minLevel = 44,
       duration = 60, effectDuration = 15, effectOnCaster = true, ids = { 22812 } },
-    { key = "laststand", name = "Last Stand", class = "WARRIOR", category = "Defensive", minLevel = 1,
+    { key = "laststand", name = "Last Stand", class = "WARRIOR", category = "Defensive", minLevel = 1, talent = true,
       duration = 180, effectDuration = 20, ids = { 12975 } },
     { key = "blessingofprotection", name = "Blessing of Protection", class = "PALADIN", category = "Defensive",
       minLevel = 10, duration = 300, ids = { 1022, 5599, 10278 } },
     { key = "divineshield", name = "Divine Shield", class = "PALADIN", category = "Defensive", minLevel = 34,
       duration = 300, effectDuration = 10, effectOnCaster = true, ids = { 642 } },
-    { key = "deterrence", name = "Deterrence", class = "HUNTER", category = "Defensive", minLevel = 20,
+    { key = "deterrence", name = "Deterrence", class = "HUNTER", category = "Defensive", minLevel = 20, talent = true,
       duration = 300, effectDuration = 10, effectOnCaster = true, ids = { 19263 } },
     { key = "vanish", name = "Vanish", class = "ROGUE", category = "Defensive", minLevel = 22,
       duration = 300, ids = { 1856, 1857 } },
     { key = "recklessness", name = "Recklessness", class = "WARRIOR", category = "Offensive", minLevel = 50,
       duration = 1800, effectDuration = 15, effectOnCaster = true, ids = { 1719 } },
-    { key = "powerinfusion", name = "Power Infusion", class = "PRIEST", category = "Offensive", minLevel = 40,
+    { key = "powerinfusion", name = "Power Infusion", class = "PRIEST", category = "Offensive", minLevel = 40, talent = true,
       duration = 180, effectDuration = 15, ids = { 10060 } },
-    { key = "arcanepower", name = "Arcane Power", class = "MAGE", category = "Offensive", minLevel = 1,
+    { key = "arcanepower", name = "Arcane Power", class = "MAGE", category = "Offensive", minLevel = 1, talent = true,
       duration = 180, effectDuration = 15, effectOnCaster = true, ids = { 12042 } },
-    { key = "adrenalinerush", name = "Adrenaline Rush", class = "ROGUE", category = "Offensive", minLevel = 1,
+    { key = "adrenalinerush", name = "Adrenaline Rush", class = "ROGUE", category = "Offensive", minLevel = 1, talent = true,
       duration = 300, effectDuration = 15, effectOnCaster = true, ids = { 13750 } },
-    { key = "bestialwrath", name = "Bestial Wrath", class = "HUNTER", category = "Offensive", minLevel = 40,
+    { key = "bestialwrath", name = "Bestial Wrath", class = "HUNTER", category = "Offensive", minLevel = 40, talent = true,
       duration = 120, effectDuration = 18, ids = { 19574 } },
 }
 
@@ -59,7 +59,7 @@ function Tracker.Preset(key)
 end
 
 function Tracker.New()
-    return setmetatable({ roster = {}, records = {}, effects = {}, recent = {} }, { __index = Tracker })
+    return setmetatable({ roster = {}, records = {}, effects = {}, recent = {}, known = {} }, { __index = Tracker })
 end
 
 function Tracker:SetRoster(roster)
@@ -70,6 +70,17 @@ function Tracker:SetRoster(roster)
     for guid in pairs(self.effects) do
         if not roster[guid] then self.effects[guid] = nil end
     end
+    for guid in pairs(self.known) do
+        if not roster[guid] then self.known[guid] = nil end
+    end
+end
+
+function Tracker:ConfirmKnown(guid, key)
+    local spell, member = Tracker.Preset(key), self.roster[guid]
+    if not spell or not member or member.class ~= spell.class then return false end
+    self.known[guid] = self.known[guid] or {}
+    self.known[guid][spell.key] = true
+    return true
 end
 
 function Tracker:WriteEffect(guid, key, kind, remaining, duration, source, now)
@@ -112,6 +123,11 @@ function Tracker:Write(guid, key, kind, remaining, duration, source, now)
         or not Tracker.Number(duration, 0, Tracker.MAX_SECONDS) then return false end
     if (kind == "C" or kind == "E") and (remaining <= 0 or remaining > duration) then return false end
     if kind ~= "C" and kind ~= "E" and (remaining ~= 0 or duration ~= 0) then return false end
+    if kind == "R" or kind == "C" or kind == "E" then
+        self:ConfirmKnown(guid, spell.key)
+    elseif kind == "N" and self.known[guid] then
+        self.known[guid][spell.key] = nil
+    end
     self.records[guid] = self.records[guid] or {}
     self.records[guid][spell.key] = {
         kind = kind, endsAt = now + remaining, duration = duration, source = source, observedAt = now,
@@ -165,6 +181,7 @@ function Tracker:Eligible(guid, spell, now)
     local member = self.roster[guid]
     if not member or member.class ~= spell.class then return false end
     if member.level and member.level < spell.minLevel then return false end
+    if spell.talent and not (self.known[guid] and self.known[guid][spell.key]) then return false end
     return self:State(guid, spell.key, now) ~= "notknown"
 end
 

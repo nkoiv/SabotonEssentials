@@ -88,7 +88,8 @@ function Sync:Register()
         return false
     end
     local ok, result = pcall(C_ChatInfo.RegisterAddonMessagePrefix, Sync.PREFIX)
-    self.registered = ok and result == true
+    -- Modern clients return Success (0) or DuplicatePrefix (1), rather than a boolean.
+    self.registered = ok and not secret(result) and (result == true or result == 0 or result == 1)
     if not self.registered then self:SetStatus("could not register cooldown message prefix", true) end
     return self.registered
 end

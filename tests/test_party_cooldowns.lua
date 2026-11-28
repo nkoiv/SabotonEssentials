@@ -34,6 +34,11 @@ assert(defaults.innervate and defaults.rebirth and defaults.soulstone)
 local defaultCount = 0
 for _ in pairs(defaults) do defaultCount = defaultCount + 1 end
 assert(defaultCount == 3, "only combat resurrection and Innervate may be selected by default")
+local talents = { manatide = true, laststand = true, deterrence = true, powerinfusion = true,
+    arcanepower = true, adrenalinerush = true, bestialwrath = true }
+for _, spell in ipairs(T.presets) do
+    assert((spell.talent == true) == (talents[spell.key] == true), spell.key .. " talent classification")
+end
 for class, entriesForClass in pairs(classEntries) do
     local snapshot = assert(S.Encode(entriesForClass), class .. " worst-case snapshot must fit the transport")
     assert(#snapshot <= 255)
@@ -82,6 +87,36 @@ assert(not restored:Restore({ saved[1], { guid = "druid", key = "bad" } }, 10, 5
 tracker:SetRoster({})
 assert(next(tracker.records) == nil and next(tracker.recent) == nil)
 
+local evidence = T.New()
+local tide = T.Preset("manatide")
+evidence:SetRoster({ shaman = { class = "SHAMAN", level = 60 } })
+assert(not evidence:Eligible("shaman", tide, 0), "class alone is not evidence of a talent")
+assert(evidence:Write("shaman", "manatide", "U", 0, 0, "group report", 0))
+assert(not evidence:Eligible("shaman", tide, 0), "unknown reports do not confirm a talent")
+assert(evidence:Write("shaman", "manatide", "R", 0, 0, "group report", 1))
+assert(evidence:Eligible("shaman", tide, 1))
+assert(evidence:Eligible("shaman", tide, 181) and evidence:State("shaman", "manatide", 181) == "unknown",
+    "readiness expires without forgetting observed talent evidence")
+evidence:InvalidateReady()
+assert(evidence:Eligible("shaman", tide, 182), "readiness invalidation does not erase talent evidence")
+assert(evidence:Write("shaman", "manatide", "N", 0, 0, "group report", 183))
+assert(not evidence:Eligible("shaman", tide, 500), "a negative report revokes evidence even after it expires")
+assert(evidence:Cast("shaman", "manatide", 300, 501))
+assert(evidence:Eligible("shaman", tide, 801) and evidence:State("shaman", "manatide", 801) == "unknown")
+assert(evidence:Write("shaman", "manatide", "U", 0, 0, "group report", 802))
+assert(evidence:Eligible("shaman", tide, 802), "unknown cooldown reports do not revoke observed casts")
+evidence:SetRoster({})
+evidence:SetRoster({ shaman = { class = "SHAMAN", level = 60 } })
+assert(not evidence:Eligible("shaman", tide, 803), "departing members lose session evidence")
+assert(not evidence:Write("shaman", "manatide", "C", 301, 300, "bad", 804))
+assert(not evidence:Eligible("shaman", tide, 804), "invalid reports cannot confirm talents")
+assert(evidence:Write("shaman", "manatide", "C", 300, 300, "group report", 805))
+local savedTalent = evidence:Save(805, 5000)
+local restoredTalent = T.New()
+restoredTalent:SetRoster(evidence.roster)
+assert(restoredTalent:Restore(savedTalent, 0, 5010))
+assert(restoredTalent:Eligible("shaman", tide, 0), "restored running timers are evidence of an observed ability")
+
 local entries = {
     { id = 29166, kind = "C", remaining = 700, duration = 900 },
     { id = 20484, kind = "U", remaining = 0, duration = 0 },
@@ -125,6 +160,17 @@ local sync = S.New({
     notify = function(message) notices[#notices + 1] = message end,
     trace = function() end,
 })
+for _, response in ipairs({ true, 0, 1 }) do
+    C_ChatInfo.RegisterAddonMessagePrefix = function() return response end
+    assert(sync:Register(), "successful or already registered prefix must enable sharing")
+end
+for _, response in ipairs({ false, 2, 3, hidden }) do
+    C_ChatInfo.RegisterAddonMessagePrefix = function() return response end
+    assert(not sync:Register(), "failed or restricted prefix registration must disable sharing")
+end
+C_ChatInfo.RegisterAddonMessagePrefix = function() error("registration unavailable") end
+assert(not sync:Register(), "registration errors must disable sharing")
+C_ChatInfo.RegisterAddonMessagePrefix = function(prefix) assert(prefix == S.PREFIX) return 0 end
 assert(sync:Register())
 sync:Tick(now)
 assert(#sent == 1 and sent[1][2] == "R|1")

@@ -9,12 +9,14 @@ end
 local function chatFrame(path, size, flags)
     return {
         hovered = false,
+        atBottom = true,
         path = path or "Fonts\\CHAT.TTF",
         size = size or 14,
         flags = flags or "OUTLINE",
         active = true,
         writes = 0,
         IsMouseOver = function(self) return self.hovered end,
+        AtBottom = function(self) return self.atBottom end,
         GetFont = function(self) return self.path, self.size, self.flags end,
         SetFont = function(self, path, size, fontFlags)
             self.path, self.size, self.flags = path, size, fontFlags
@@ -82,6 +84,8 @@ local function button(alpha, mouseEnabled, children)
     }
 end
 local scrollChild = button(0.7, true)
+local removedFades = {}
+function UIFrameFadeRemoveFrame(frame) removedFades[frame] = true end
 ChatFrame1ButtonFrame = button(0.8, false, { scrollChild })
 ChatFrameMenuButton = button(1, true)
 ChatFrameChannelButton = button(0.5, true)
@@ -119,12 +123,33 @@ frames[1].scripts.OnUpdate(frames[1], 0.1)
 assert(ChatFrameMenuButton.alpha == 0 and not ChatFrameMenuButton.mouseEnabled,
     "client changes do not leave buttons visible or clickable")
 assert(ChatFrame2.ScrollToBottomButton.alpha == 0, "late-created chat buttons are hidden")
+options[1].set(true)
+options[2].set(true)
+ChatFrame1.atBottom = false
+ChatFrame2.atBottom = false
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame1ButtonFrame.alpha == 1 and scrollChild.alpha == 1 and scrollChild.mouseEnabled,
+    "legacy scrolling controls and children become visible and usable while scrolled")
+assert(ChatFrame2.ScrollBar.alpha == 1 and ChatFrame2.ScrollBar.mouseEnabled
+    and ChatFrame2.ScrollToBottomButton.alpha == 1 and ChatFrame2.ScrollToBottomButton.mouseEnabled,
+    "scrollbar and return-to-bottom button become visible and usable while scrolled")
+assert(removedFades[ChatFrame2.ScrollBar], "active scrollbar fades are cancelled while scrolled")
+assert(ChatFrameMenuButton.alpha == 0 and ChatFrame1Tab.alpha == 0 and ChatFrame1EditBox.alpha == 0,
+    "scrolling does not reveal unrelated buttons, tabs or input")
+ChatFrame2.atBottom = true
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame2.ScrollBar.alpha == 0 and not ChatFrame2.ScrollBar.mouseEnabled
+    and ChatFrame2.ScrollToBottomButton.alpha == 0 and scrollChild.alpha == 1,
+    "returning one window to the bottom hides only its scrolling controls")
 options[6].set(false)
 assert(ChatFrameMenuButton.alpha == 1 and ChatFrameMenuButton.mouseEnabled)
 assert(ChatFrameChannelButton.alpha == 0.5 and ChatFrame1ButtonFrame.alpha == 0.8
     and not ChatFrame1ButtonFrame.mouseEnabled and scrollChild.alpha == 0.7 and scrollChild.mouseEnabled
     and ChatFrame2.ScrollBar.alpha == 0.6 and ChatFrame2.ScrollToBottomButton.alpha == 0.4,
     "disabling restores each button's original alpha and mouse state")
+ChatFrame1.atBottom = true
+options[1].set(false)
+options[2].set(false)
 ChatFrameMenuButton.alpha = 0.3
 frames[1].scripts.OnUpdate(frames[1], 0.1)
 assert(ChatFrameMenuButton.alpha == 0.3, "disabled button hiding leaves client changes alone")
@@ -139,6 +164,25 @@ ChatFrame1EditBox.hooks.OnEditFocusLost()
 assert(ChatFrame1EditBox.alpha == 0, "input hides when typing ends")
 options[2].set(false)
 assert(ChatFrame1EditBox.alpha == 1 and ChatFrame2EditBox.alpha == 1, "disabling input hiding restores alpha")
+NUM_CHAT_WINDOWS = 3
+ChatFrame3EditBox = editBox()
+ChatFrame3EditBox.alpha = 0.25
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+ChatFrame3EditBox.focused = true
+ChatFrame3EditBox.hooks.OnEditFocusGained()
+assert(ChatFrame3EditBox.alpha == 1 and removedFades[ChatFrame3EditBox],
+    "focused input is fully visible even when its original alpha was faded")
+ChatFrame3EditBox.alpha = 0.3
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame3EditBox.alpha == 1, "client fades cannot leave focused typing faded")
+options[2].set(true)
+assert(ChatFrame3EditBox.alpha == 1, "hiding inactive input does not fade focused typing")
+ChatFrame3EditBox.focused = false
+ChatFrame3EditBox.hooks.OnEditFocusLost()
+assert(ChatFrame3EditBox.alpha == 0, "input hiding still applies after focus is lost")
+options[2].set(false)
+assert(ChatFrame3EditBox.alpha == 0.25, "disabling input hiding restores the original alpha")
+NUM_CHAT_WINDOWS, ChatFrame3EditBox = 2, nil
 options[1].set(true)
 assert(ChatFrame1Tab.alpha == 0 and ChatFrame2Tab.alpha == 0, "enabling the option hides tabs")
 local driver = frames[1]

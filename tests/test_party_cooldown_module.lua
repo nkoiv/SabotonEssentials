@@ -21,6 +21,10 @@ function methods:GetCenter() return 500 + (self.x or 0), 400 + (self.y or 0) end
 function methods:GetFrameLevel() return 1 end
 function methods:GetStatusBarTexture() return self end
 function methods:SetText(text) self.text = text if self.fontOwner then self.fontOwner.label = text end end
+function methods:GetStringWidth()
+    local _, characters = (self.text or ""):gsub("[^\128-\191]", "")
+    return characters * 6
+end
 function methods:SetStatusBarColor(...) self.color = { ... } end
 function methods:SetValue(value)
     self.value = value
@@ -74,7 +78,7 @@ C_Spell = {
     end,
 }
 C_ChatInfo = {
-    RegisterAddonMessagePrefix = function() return true end,
+    RegisterAddonMessagePrefix = function() return 0 end,
     InChatMessagingLockdown = function() return blocked end,
     SendAddonMessage = function(prefix, packet, channel) sends[#sends + 1] = { prefix, packet, channel } return 0 end,
 }
@@ -533,6 +537,8 @@ tick()
 assert(module.frame.height == windowHeight and row.y == playerY and peerRow.y == peerY,
     "starting an effect must not resize the window or move any row")
 assert(row.effectText.text == "Active 12s" and row.stateText.text == "CD 4:00")
+assert(row.labelWidth == 60 and row.text.text:find("Shield Wall", 1, true),
+    "active-effect status must recompute the narrower name area")
 assert(row.width == 200 and row.height == 32 and module.frame.height >= 22 + row.height * 2,
     "active text must fit inside the clamped window even at minimum width/row height")
 now = 1002 tick()
@@ -557,6 +563,7 @@ combat = false
 now = 1005 fire("UNIT_AURA", "player") tick()
 row = wallRow("Player-warrior")
 assert(row.effectText.text == "" and row.stateText.text == "3:55", "readable aura removal must keep the cooldown")
+assert(row.labelWidth == 95, "ending an effect must restore the wider name area")
 now = 1011 tick()
 row = wallRow("Player-peerwall")
 assert(row.effectText.text == "" and row.stateText.text == "3:46", "remote effect expiry must resume cooldown fill")
@@ -611,6 +618,96 @@ itemCount = 1
 itemStart, itemDuration = secretValue, secretValue
 now = 2003 fire("BAG_UPDATE_COOLDOWN") tick()
 assert(soulstoneRow().stateText.text == "~29:57", "restricted item cooldown must never be treated as ready")
+slash("disable")
+slash("sync off")
+units.player = { guid = "Player-shaman", name = "Enhance", class = "SHAMAN", level = 60 }
+units.party1 = { guid = "Player-peershaman", name = "Resto", class = "SHAMAN", level = 60 }
+names[16190], known, cooldowns = "Mana Tide Totem", {}, {}
+for _, spec in ipairs(module:GetOptionsSchema().options) do
+    if spec.key == "manatide" then spec.set(true) end
+end
+now = 3000
+slash("sync on")
+slash("enable")
+local function tideRow(guid)
+    for _, frame in ipairs(frames) do
+        if frame.shown and frame.entry and frame.entry.guid == guid and frame.entry.spell.key == "manatide" then
+            return frame
+        end
+    end
+end
+tick()
+assert(not tideRow("Player-shaman") and not tideRow("Player-peershaman"),
+    "unconfirmed talented spells must not appear for matching classes")
+fire("CHAT_MSG_ADDON", "SECD1", "S|1|16190:U:0:0", "PARTY", "Resto")
+tick()
+assert(not tideRow("Player-peershaman"), "unknown reports must not confirm a talent")
+now = 3002
+fire("CHAT_MSG_ADDON", "SECD1", "S|1|16190:R:0:0", "PARTY", "Resto")
+tick()
+assert(tideRow("Player-peershaman").stateText.text == "Reported ready", "reported talent must appear")
+known[16190], cooldowns[16190] = true, secretValue
+fire("SPELLS_CHANGED")
+tick()
+assert(tideRow("Player-shaman").stateText.text == "Unknown",
+    "a known local talent with restricted cooldown data must appear as unknown")
+now = 3004
+fire("CHAT_MSG_ADDON", "SECD1", "S|1|16190:N:0:0", "PARTY", "Resto")
+tick()
+assert(not tideRow("Player-peershaman"), "negative reports must remove talent rows")
+fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "tide", 16190)
+tick()
+assert(tideRow("Player-peershaman").stateText.text == "~5:00", "observed casts confirm talents")
+known[16190] = nil
+fire("SPELLS_CHANGED")
+tick()
+assert(not tideRow("Player-shaman"), "local spellbook removal must revoke talent evidence")
+slash("disable")
+slash("sync off")
+units.player = { guid = "Player-long", name = "Bartholomew", second = "Longnames", class = "PALADIN", level = 60 }
+units.party1 = { guid = "Player-short", name = "Aya", second = "Zha", class = "PALADIN", level = 60 }
+known, cooldowns = { [633] = true }, {}
+local widthOption
+for _, spec in ipairs(module:GetOptionsSchema().options) do
+    if spec.key == "layonhands" then spec.set(true) end
+    if spec.key == "width" then widthOption = spec end
+end
+widthOption.set(300)
+now = 4000
+slash("sync on")
+slash("enable")
+local function layRow(guid)
+    for _, frame in ipairs(frames) do
+        if frame.shown and frame.entry and frame.entry.guid == guid and frame.entry.spell.key == "layonhands" then
+            return frame
+        end
+    end
+end
+assert(layRow("Player-long").text.text == "Bartholomew L. - Lay on Hands")
+assert(layRow("Player-short").text.text == "Aya-Zha - Lay on Hands", "short names must remain unchanged")
+widthOption.set(600)
+assert(layRow("Player-long").text.text == "Bartholomew-Longnames - Lay on Hands",
+    "wider windows must restore the full name")
+widthOption.set(275)
+assert(layRow("Player-long").text.text == "Bartholomew - Lay on Hands",
+    "drop the surname when even its initial does not fit")
+widthOption.set(230)
+assert(layRow("Player-long").text.text == "Ba... - Lay on Hands",
+    "truncate the first name when necessary to preserve the ability")
+widthOption.set(200)
+local compact = layRow("Player-long")
+assert(compact.text.text:find("Lay on Hands", 1, true) and compact.text:GetStringWidth() <= 95,
+    "narrow rows must prioritize the full ability over long names")
+local tooltip
+GameTooltip = { SetOwner = noop, SetText = function(_, value) tooltip = value end, AddLine = noop, Show = noop }
+compact.scripts.OnEnter(compact)
+assert(tooltip == "Bartholomew-Longnames - Lay on Hands", "hover must retain the full name and ability")
+GameTooltip = nil
+units.player.name, units.player.second = "Bartholomew", "\195\150rnlongnames"
+fire("GROUP_ROSTER_UPDATE")
+widthOption.set(300)
+assert(layRow("Player-long").text.text == "Bartholomew \195\150. - Lay on Hands",
+    "surname initials must preserve complete UTF-8 characters")
 slash("disable")
 slash("sync off")
 print("Party cooldown module, framework and persistence tests passed")

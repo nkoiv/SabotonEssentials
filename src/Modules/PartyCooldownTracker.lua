@@ -215,6 +215,7 @@ local function pollSelf(now)
             else
                 id, known = knownSpell(spell)
             end
+            if known then tracker:ConfirmKnown(selfGUID, spell.key) end
             if known ~= false and not spell.items then pollEffect(spell, now) end
             if known == false then kind = "N"
             elseif known then
@@ -277,6 +278,38 @@ local function timeText(seconds)
 end
 local colors = { ready = { 0.15, 0.7, 0.25 }, cooldown = { 0.2, 0.5, 0.9 },
     estimated = { 0.75, 0.5, 0.1 }, active = { 0.1, 0.75, 0.65 }, unknown = { 0.35, 0.35, 0.35 } }
+
+local function rowLabel(measure, name, ability, available)
+    local function fits(candidate)
+        measure:SetText(escape(candidate))
+        return measure:GetStringWidth() <= available
+    end
+    local function combined(character)
+        return character .. " - " .. ability
+    end
+    local full = combined(name)
+    if fits(full) then return escape(full) end
+    local first, last = name:match("^([^%- ]+)[%- ]+(.+)$")
+    first = first or name
+    if last then
+        local initial = last:match("^[%z\1-\127\194-\244][\128-\191]*")
+        if initial then
+            local shortened = combined(first .. " " .. initial .. ".")
+            if fits(shortened) then return escape(shortened) end
+        end
+    end
+    if fits(combined(first)) then return escape(combined(first)) end
+    local characters = {}
+    for character in first:gmatch("[%z\1-\127\194-\244][\128-\191]*") do
+        characters[#characters + 1] = character
+    end
+    while #characters > 1 do
+        characters[#characters] = nil
+        local shortened = combined(table.concat(characters) .. "...")
+        if fits(shortened) then return escape(shortened) end
+    end
+    return escape(ability)
+end
 
 local function entries(now)
     local out = {}
@@ -353,6 +386,8 @@ local function render(now)
             row.text:SetPoint("RIGHT", row, "RIGHT", -100, 0)
             row.text:SetJustifyH("LEFT")
             row.text:SetWordWrap(false)
+            row.labelMeasure = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+            row.labelMeasure:Hide()
             row.stateText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             row.stateText:SetPoint("RIGHT", row, "RIGHT", -5, 0)
             row.stateText:SetWidth(90)
@@ -390,8 +425,13 @@ local function render(now)
         local label = entry.unavailable or ({ ready = "Reported ready", cooldown = timeText(entry.left),
             estimated = "~" .. timeText(entry.left), unknown = "Unknown" })[entry.state]
         if entry.spell.items and entry.state == "ready" and not entry.unavailable then label = "Stone ready" end
-        row.text:SetText(escape(entry.name) .. " - " .. escape(entry.spell.label or addon.Spells.Label(entry.spell.ids[1])))
         local effectActive = not entry.unavailable and (entry.effectLeft or 0) > 0
+        local ability = entry.spell.label or addon.Spells.Label(entry.spell.ids[1])
+        local labelWidth = width - (effectActive and 140 or 105)
+        if row.labelName ~= entry.name or row.labelAbility ~= ability or row.labelWidth ~= labelWidth then
+            row.labelName, row.labelAbility, row.labelWidth = entry.name, ability, labelWidth
+            row.text:SetText(rowLabel(row.labelMeasure, entry.name, ability, labelWidth))
+        end
         row.text:ClearAllPoints()
         row.text:SetPoint("LEFT", row, "LEFT", 5, 0)
         row.text:SetPoint("RIGHT", row, "RIGHT", effectActive and -135 or -100, 0)
@@ -500,6 +540,7 @@ function Module:GetOptionsSchema()
             get = function() return selected[spell.key] end,
             set = function(v) selected[spell.key] = v render(GetTime()) end,
             tooltip = spell.items and "Tracks application-item cooldown, not resurrection availability. Reporting is independent of display."
+                or spell.talent and "Display only after spellbook, report, or cast evidence confirms this talent. Reporting is independent of display."
                 or "Display this ability. Reporting includes every preset of your class even when its display is hidden." }
     end
     return { name = "Party Cooldowns (beta)", enabledKey = "enabled", options = options, fallbackSections = true,

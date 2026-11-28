@@ -113,7 +113,8 @@ local function updateEditBoxes()
                 if editBox.HookScript then
                     editBox:HookScript("OnEditFocusGained", function()
                         state.focused = true
-                        editBox:SetAlpha(state.alpha)
+                        if UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(editBox) end
+                        editBox:SetAlpha(1)
                     end)
                     editBox:HookScript("OnEditFocusLost", function()
                         state.focused = false
@@ -124,7 +125,8 @@ local function updateEditBoxes()
             if editBox.HasFocus then
                 state.focused = editBox:HasFocus()
             end
-            local alpha = hideInput and not state.focused and 0 or state.alpha
+            if state.focused and UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(editBox) end
+            local alpha = state.focused and 1 or (hideInput and 0 or state.alpha)
             if not editBox.GetAlpha or editBox:GetAlpha() ~= alpha then
                 editBox:SetAlpha(alpha)
             end
@@ -132,7 +134,7 @@ local function updateEditBoxes()
     end
 end
 
-local function hideButton(frame)
+local function setButtonVisibility(frame, shown)
     if not frame then return end
     if frame.GetAlpha and frame.SetAlpha then
         local state = buttonStates[frame]
@@ -143,14 +145,17 @@ local function hideButton(frame)
             end
             buttonStates[frame] = state
         end
-        if frame:GetAlpha() ~= 0 then frame:SetAlpha(0) end
-        if state.mouseEnabled ~= nil and frame:IsMouseEnabled() then
-            frame:EnableMouse(false)
+        if shown and UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(frame) end
+        local alpha = shown and 1 or 0
+        if frame:GetAlpha() ~= alpha then frame:SetAlpha(alpha) end
+        local mouseEnabled = shown and state.mouseEnabled or false
+        if state.mouseEnabled ~= nil and frame:IsMouseEnabled() ~= mouseEnabled then
+            frame:EnableMouse(mouseEnabled)
         end
     end
     if frame.GetChildren then
         for _, child in ipairs({ frame:GetChildren() }) do
-            hideButton(child)
+            setButtonVisibility(child, shown)
         end
     end
 end
@@ -164,19 +169,20 @@ local function updateButtons()
         end
         return
     end
-    for _, name in ipairs(CHAT_BUTTONS) do
-        hideButton(_G[name])
-    end
     local count = tonumber(NUM_CHAT_WINDOWS) or 10
     for index = 1, count do
         local frame = _G["ChatFrame" .. index]
-        hideButton(_G["ChatFrame" .. index .. "ButtonFrame"])
-        hideButton(_G["ChatFrame" .. index .. "ScrollBar"])
+        local scrolled = frame and frame.AtBottom and frame:AtBottom() == false
+        setButtonVisibility(_G["ChatFrame" .. index .. "ButtonFrame"], scrolled)
+        setButtonVisibility(_G["ChatFrame" .. index .. "ScrollBar"], scrolled)
         if frame then
-            hideButton(frame.ButtonFrame)
-            hideButton(frame.ScrollBar)
-            hideButton(frame.ScrollToBottomButton)
+            setButtonVisibility(frame.ButtonFrame, scrolled)
+            setButtonVisibility(frame.ScrollBar, scrolled)
+            setButtonVisibility(frame.ScrollToBottomButton, scrolled)
         end
+    end
+    for _, name in ipairs(CHAT_BUTTONS) do
+        setButtonVisibility(_G[name], false)
     end
 end
 
@@ -239,7 +245,7 @@ function ChatTabs:GetOptionsSchema()
                 type = "checkbox",
                 key = "hideInput",
                 label = "Hide chat input box until typing",
-                tooltip = "Hide each chat input box while it is not focused. Clicking the input area or using the chat key shows it while you type.",
+                tooltip = "Hide each chat input box while it is not focused. Focused input stays fully visible while you type.",
                 default = false,
                 get = function() return hideInput end,
                 set = function(value)
@@ -287,7 +293,7 @@ function ChatTabs:GetOptionsSchema()
                 type = "checkbox",
                 key = "hideButtons",
                 label = "Hide chat buttons",
-                tooltip = "Hide the chat menu, channel, voice, quick join and chat window scrolling buttons.",
+                tooltip = "Hide the chat menu, channel, voice, quick join and scrolling controls. Scrolling controls remain visible while chat is scrolled away from the bottom.",
                 default = false,
                 get = function() return hideButtons end,
                 set = function(value)

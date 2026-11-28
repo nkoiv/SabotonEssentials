@@ -1,5 +1,19 @@
 # Saboton Essentials - Changelog
 
+## Unreleased
+
+- Keep focused chat input fully visible while typing, even when the input was previously faded.
+
+## [0.9.2-beta.2] - 2026-11-28
+
+- Accept Forever's numeric addon-prefix registration results so Party Cooldowns sharing can start.
+- Keep chat scrolling controls visible and usable away from the bottom even when chat-button hiding is enabled.
+
+## [0.9.2-beta.1] - 2026-11-28
+
+- Shorten long Party Cooldowns character names as needed to keep ability names visible; hover to see the full name.
+- Hide talent-only party cooldowns until the player has been confirmed to know or use the ability; remove that evidence when the player reports not knowing it or leaves.
+
 ## [0.9.1] - 2026-11-28
 
 - Refactor settings snapshot and restore handling and Tank Target nameplate discovery while preserving existing behavior.
