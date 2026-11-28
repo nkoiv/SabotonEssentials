@@ -1,0 +1,49 @@
+# Settings lifecycle
+
+This describes the current behavior of `src/Core.lua`; it is not a new
+persistence format. WoW owns the account-wide `SabotonEssentialsDB`
+SavedVariables and writes it on reload or normal logout. Client-specific
+limitations are documented in the README's Configuration section.
+
+## Initialization and restore
+
+Modules register at file load time. When this addon receives `ADDON_LOADED`,
+Core calls `OnEnable` on non-options modules, restores settings, and finally
+enables the options UI. Module iteration uses `pairs`: do not rely on an order
+between modules within a phase.
+
+For each module with a saved table, restore calls `LoadPersistentState` first
+when present, then iterates its current options schema in array order. It
+applies non-transient options through their normal setters if the saved value
+has the expected type: booleans for checkboxes, finite numbers for sliders,
+and strings for other option types. Setters remain responsible for their own
+range and choice validation. Missing or type-invalid values leave existing
+values alone. A module without a saved table does not receive
+`LoadPersistentState`.
+
+After all modules have applied their saved values, Core allows saving and calls
+every module's `FinishRestore`, passing its saved `state` or `nil`. Modules may
+use this phase for work that requires settings from all modules to be restored.
+The options UI starts afterward. Do not rely on the relative order of
+`FinishRestore` calls.
+
+## Saving
+
+`addon.SaveSettings()` does nothing before the first restore has applied its
+values or while saved values are being applied. This prevents a setter or initialization
+callback from overwriting the original database partway through restore.
+Saving is allowed during `FinishRestore`.
+
+Each save replaces the database with a version 1 snapshot of registered modules.
+Core calls each module's current `GetOptionsSchema` and saves non-transient
+options that have a key and getter. It also saves `GetPersistentState()` as
+the module's `state`, if provided. Unknown modules and keys from a previous
+database are not copied forward. A module without a schema or persistent state
+is omitted.
+
+Option schemas are also consumed by the settings UI, and their setters may have
+side effects. When changing a schema or restore ordering, keep the existing
+saved keys compatible and test initialization, UI changes, commands and
+reload behavior. `tests/test_settings_lifecycle.lua` checks Core's phase and
+snapshot contract; `tests/test_persistence.lua` exercises actual modules with
+mocked WoW APIs. Neither replaces in-game reload and relog testing.

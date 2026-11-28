@@ -241,6 +241,8 @@ The addon includes `Media\squeak.mp3`, `Media\kaching.mp3`, `Media\HumanMaleAggr
 
 Settings, custom gatherables, and frame positions are stored in the account-wide `SabotonEssentialsDB` SavedVariables database. WoW writes it on `/reload` or a normal logout and restores it when the addon loads. The addon kit documented a bug in Forever beta build 1.60.1.69893 where the client writes SavedVariables but does not load them again; its status on later builds is not established here. On an affected build, these settings can still reset despite being saved. There is currently no built-in workaround.
 
+For contributors, the [settings lifecycle](docs/SETTINGS_LIFECYCLE.md) describes initialization, restore, and snapshot behavior.
+
 ## Commands
 
 All commands go through `/saboton <module> <command>`.
@@ -349,6 +351,8 @@ All commands go through `/saboton <module> <command>`.
 ## Tests
 
 Run all `tests/test_*.lua` files from the addon root with standard Lua 5.1 before a release, as in `.github/workflows/release.yml`. They use mocked WoW APIs and do not replace in-game testing. With Node.js available, an individual suite can also be run with `npx --yes --package fengari-node-cli fengari tests/test_wowhead_link.lua`; Fengari is not a substitute for Lua 5.1 validation. For example, Lua 5.1 rejected a UTF-8 byte-order mark that Fengari accepted.
+
+GitHub Actions also runs the Lua 5.1 suites on branch pushes and pull requests, independently of release publishing.
 
 Party-cooldown tests cover state freshness at the exact 180-second boundary, unknown invalidation, unclamped reports, cast deduplication, restoration as estimates, strict payload validation, pacing/retries, sender/class checks, shared options/persistence, surname ambiguity, restrictions and drag handles. Run `tests/test_party_cooldowns.lua` and `tests/test_party_cooldown_module.lua` alongside the shared timer and persistence suites.
 
