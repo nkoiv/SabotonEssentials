@@ -32,7 +32,7 @@ defaults, commands, limitations and the full release procedure.
 ## Party Cooldowns
 
 Use two updated clients when checking reports; confirm the display and sharing
-toggles independently. See the [module description](../README.md#modules) for
+toggles independently. See the [Party Cooldowns guide](PARTY_COOLDOWNS.md) for
 the full beta checklist and state meanings.
 
 - [ ] Compare readable casts and reports out of combat and in combat, including

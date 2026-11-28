@@ -1,5 +1,11 @@
 # Saboton Essentials - Changelog
 
+## [0.9.1] - 2026-11-28
+
+- Refactor settings snapshot and restore handling and Tank Target nameplate discovery while preserving existing behavior.
+- Add settings lifecycle and nameplate regression tests, a shared test harness, and continuous tests for branches and pull requests.
+- Improve documentation navigation, add a live-testing checklist, and move the Party Cooldowns reference into its own guide.
+
 ## [0.9.0] - 2026-11-27
 
 - Add a saved Party Cooldowns visibility mode: Party or raid by default, Always, or Raid only. The local preview bypasses this filter, and background sharing remains independent.
