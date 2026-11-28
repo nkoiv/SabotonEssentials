@@ -1,3 +1,4 @@
+local harness = assert(loadfile("tests/addon_harness.lua"))()
 local now, wall, combat, blocked = 100, 10000, false, false
 local alt = false
 local units = {
@@ -93,9 +94,7 @@ for _, file in ipairs({ "src/Core.lua", "src/Support/Spells.lua", "src/Support/T
     assert(loadfile(file))("SabotonEssentials", addon)
 end
 local function fire(event, ...)
-    for _, frame in ipairs(frames) do
-        if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
-    end
+    harness.Fire(frames, event, ...)
 end
 local function tick()
     for _, ticker in ipairs(tickers) do if not ticker.cancelled then ticker.callback() end end

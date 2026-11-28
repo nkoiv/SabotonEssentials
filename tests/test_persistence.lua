@@ -1,3 +1,4 @@
+local harness = assert(loadfile("tests/addon_harness.lua"))()
 local frames, controls, messages, lootName
 local alt = false
 function IsAltKeyDown() return alt end
@@ -81,9 +82,7 @@ Settings = {
 }
 
 local function fire(event, ...)
-    for _, frame in ipairs(frames) do
-        if frame.events[event] and frame.scripts.OnEvent then frame.scripts.OnEvent(frame, event, ...) end
-    end
+    harness.Fire(frames, event, ...)
 end
 
 local function session(saved)
@@ -94,9 +93,8 @@ local function session(saved)
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) messages[#messages + 1] = message end }
     SabotonEssentialsDB = saved
     local addon = {}
-    for _, file in ipairs({ "src/Core.lua", "src/Support/Spells.lua", "src/Support/TimerBars.lua", "src/Support/PartyCooldowns.lua", "src/Support/CooldownSync.lua", "src/Modules/PartyCooldownTracker.lua", "src/Modules/SqueakyToy.lua", "src/Modules/ExtraAttack.lua", "src/Modules/GatheringTimer.lua", "src/Modules/MobTimer.lua", "src/Modules/TankTarget.lua", "src/Modules/TankHelper.lua", "src/Modules/MinimapButton.lua", "src/Modules/WowheadLink.lua", "src/Modules/ChatTabs.lua", "src/Support/GuildSync.lua", "src/Modules/SpyEnhancement.lua", "src/Options.lua" }) do
-        assert(loadfile(file))("SabotonEssentials", addon)
-    end
+    harness.LoadTOC("SabotonEssentials", addon)
+    assert(addon.modules.mobprobe, "TOC loading must include the mob death probe")
     fire("ADDON_LOADED", "SabotonEssentials")
     return addon
 end

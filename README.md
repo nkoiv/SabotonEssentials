@@ -354,6 +354,8 @@ Run all `tests/test_*.lua` files from the addon root with standard Lua 5.1 befor
 
 GitHub Actions also runs the Lua 5.1 suites on branch pushes and pull requests, independently of release publishing.
 
+The persistence integration suite loads Lua files in TOC order through `tests/addon_harness.lua`. It requires Lua file I/O, which the Fengari CLI does not provide. The harness checks that `src/Options.xml` exists but does not execute XML; client-side template loading still needs in-game validation. The party-cooldown module suite deliberately loads only its dependencies.
+
 Party-cooldown tests cover state freshness at the exact 180-second boundary, unknown invalidation, unclamped reports, cast deduplication, restoration as estimates, strict payload validation, pacing/retries, sender/class checks, shared options/persistence, surname ambiguity, restrictions and drag handles. Run `tests/test_party_cooldowns.lua` and `tests/test_party_cooldown_module.lua` alongside the shared timer and persistence suites.
 
 The guild-sync tests simulate multiple clients, restrictions, lost data/ACKs, throttling, concurrent initiators, invalid records, and transfer limits. Run `tests/test_guild_sync.lua` for the transport, `tests/test_guild_sync_recovery.lua` for twenty-client bursts, disconnects/reconnects and exact idle-timeout boundaries, `tests/test_spy_enhancement.lua` for the Spy adapter, and `tests/test_spy_options.lua` for modern/fallback dashboard controls, alongside the persistence/core tests. Basic two-client transfers were confirmed in-game on beta.3; twenty-client load, Forever sender/receiver combat, roster behavior, and visual layout still require in-game validation before release.
