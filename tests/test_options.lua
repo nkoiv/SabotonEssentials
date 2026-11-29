@@ -8,7 +8,7 @@ assert(loadfile("src/Support/PartyCooldowns.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/CooldownSync.lua"))("SabotonEssentials", addon)
 C_Spell = { GetSpellName = function(id) return tostring(id) end }
 LOCALIZED_CLASS_NAMES_MALE = {}
-for _, name in ipairs({ "AutoGhetto", "ChatTabs", "ExtraAttack", "GatheringTimer", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
+for _, name in ipairs({ "AutoGhetto", "ChatTabs", "ExtraAttack", "GatheringTimer", "LavaSwim", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
     assert(loadfile("src/Modules/" .. name .. ".lua"))("SabotonEssentials", addon)
 end
 
@@ -95,8 +95,20 @@ for _, name in ipairs({ "Extra Attack", "Miss Alerts" }) do
     end
     assert(found, name .. " must provide text positioning in native options")
 end
-assert(table.concat(categoryOrder, ",") == "AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
+assert(table.concat(categoryOrder, ",") == "AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
     "module categories must have a stable order")
+local lavaToggle = assert(controls.SABOTONESSENTIALS_LAVASWIM_ACTIVE)
+assert(lavaToggle.data.setting.default == false)
+lavaToggle.data.setting.set(true)
+assert(lavaToggle.data.setting.get(), "native toggle must update the lava swim setting")
+lavaToggle.data.setting.set(false)
+writes = 0
+local lavaHint
+for _, row in ipairs(categories["Lava Swim"].rows) do
+    if row.template == "SabotonOptionInfoTextTemplate" then lavaHint = row.data.text end
+end
+assert(lavaHint and lavaHint:find("/macro", 1, true) and lavaHint:find("/saboton lavaswim", 1, true)
+    and lavaHint:find("action bar", 1, true), "native options must show the macro instructions")
 assert(controls.SABOTONESSENTIALS_AUTOGHETTO_HOSTING.data.setting.default == false)
 assert(controls.SABOTONESSENTIALS_AUTOGHETTO_GUILDONLY.data.setting.default == true)
 local foundGhettoAction, description, descriptionIndex, checkboxIndex = false, nil, nil, nil

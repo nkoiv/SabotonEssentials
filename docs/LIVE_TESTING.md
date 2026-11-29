@@ -48,6 +48,26 @@ the full beta checklist and state meanings.
 - [ ] Check the preview, movement and paging without interpreting simulated rows
       as transmitted data.
 
+## Lava Swim
+
+The user reported that lava jumping worked in a Forever test. The exact test
+conditions and coverage of the scenarios below were not recorded.
+
+- [ ] In a safe lava location, toggle `/saboton lavaswim` on, take several
+      consecutive ticks without jumping, and compare event timestamps with the
+      assumed two-second interval. Confirm the bar synchronizes on each tick.
+- [ ] Swim near the surface and jump at the green marker. Compare predicted
+      ticks with actual damage across multiple jumps, latency conditions, and
+      terrain; the 0.7-second marker is inherited from the old aura.
+- [ ] Check jump detection while swimming and falling, missed jumps, other
+      fire damage, water, leaving lava, and enabling or disabling mid-cycle.
+      Record `/saboton lavaswim status` and any secret-value warnings.
+- [ ] Check marker adjustment and dragging in Options, restoration after
+      reload, and that activation and the running estimate do not persist.
+- [ ] Check the Options toggle, macro instructions and marker display in native
+      and fallback settings. Create the macro as instructed, drag it to an
+      action bar, and verify repeated clicks toggle the timer.
+
 ## AutoGhetto
 
 Use two consenting clients with this version of SabotonEssentials. Start with

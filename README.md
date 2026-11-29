@@ -82,6 +82,12 @@ When a player of a configurable class (Mage by default) in your party or raid di
 
 When the player gets an extra attack (Windfury, Hand of Justice, Ironfoe, Sword Specialization, etc.), play a sound and track a combo streak on-screen. The combo text arcs rightward on each qualifying hit, then fades after the movement and streak window finish. Its position, movement time, and fade time are adjustable in Options. Detection uses early main-hand `PLAYER_SWING` events as a heuristic for extra attacks and `SPELL_UPDATE_COOLDOWN` for Windfury Totem (one hit per proc; each totem rank uses its own proc spell: 8516, 10608, 10610) and Windfury Weapon (two hits per proc; rank spells 8232, 8235, 10486, 16362, plus proc spell 439440). The optional, experimental "Count Seal of Command procs" setting is off by default and counts a cooldown update for observed proc spell 20424 as one extra attack; seal activation and Judgement spells are ignored. Whether other ranks use the same proc ID on Forever still needs in-game verification. Unusual swing timing may affect the swing-based detection. Multiple hits play a staggered, rising sound cascade after a short settle window. The minimum extra attacks for sound and text is adjustable from 1 to 10 (default 1); only hits in the same burst count toward the threshold. Text appears as soon as the burst qualifies and shows the full combo streak, including hits from smaller bursts. A burst settles after 0.15 seconds without another hit, independently of the combo streak window.
 
+### Lava Swim (`lavaswim`)
+
+Use **Show lava swim timer** in Lava Swim Options to turn it on or off, or use `/saboton lavaswim` to toggle it (`on` and `off` also work). To create a macro button, type `/macro`, choose New, name it and choose an icon, then enter `/saboton lavaswim` in its body. Drag the macro to an action bar and click it to toggle the timer. The timer starts off and resets on reload. Once enabled, wait for a fire-damage tick to synchronize; the red bar counts down, and the green line marks when to jump (0.7 seconds remaining by default). Stay near the lava surface where jumping is possible. If a jump is detected, the next two-second cycle starts at the predicted tick; otherwise the display returns to waiting. Adjust the marker and unlock the draggable bar in Options; Alt-drag also works out of combat.
+
+Inspired by [Avoid lava damage](https://wago.io/AvoidLavaDamage), the timer uses its two-second cycle and 0.7-second default marker. The user reports that lava jumping worked in a Forever in-game test; other conditions have not all been verified. `UNIT_COMBAT` identifies fire damage, not its source: unrelated fire damage can falsely start or reset the timer. Secret or unavailable event fields, a missed jump, latency, or different server timing can invalidate it. Successful jumps have no damage event to confirm the predicted phase, so the bar remains an estimate and cannot guarantee damage avoidance. `/saboton lavaswim status` reports registration and whether it is waiting or using an estimate.
+
 ### Chat Tabs (`chattabs`)
 
 When **Hide chat buttons** is enabled, scrolling controls still show while a window is scrolled away from the bottom, including its return-to-bottom button. They hide again when that window returns to the latest messages; tabs, input and other buttons keep their independent hiding behavior.
@@ -255,6 +261,7 @@ All commands go through `/saboton <module> <command>`.
 - `/saboton autoghetto go` / `cancel` - search for a helper / stop the current search
 - `/saboton autoghetto on` / `off` - opt in or out as a helper
 - `/saboton autoghetto debug on` / `debug off` - enable or disable session-only diagnostic chat
+- `/saboton lavaswim` / `on` / `off` / `status` - toggle or inspect the experimental lava timer
 - `/saboton partycooldowns` - [Party Cooldowns commands](docs/PARTY_COOLDOWNS.md#commands)
 - `/saboton chattabs` / `enable` / `disable` / `status` - toggle, set, or report chat-tab hover hiding
 - `/saboton chattabs font <default|friz|arial|morpheus|skurri>` / `size <8-24|default>` - change chat message appearance

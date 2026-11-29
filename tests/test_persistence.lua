@@ -126,6 +126,14 @@ ChatFrame1 = nil
 
 local addon = session({ version = 1, modules = { minimap = { showButton = false },
     partycooldowns = { enabled = false, sharing = false } } })
+slash("lavaswim on")
+assert(SabotonEssentialsDB.modules.lavaswim.active == nil, "lava swim activation must not persist")
+control("LAVASWIM", "MARKER").set(1.1)
+addon.SaveSettings()
+local lavaSaved = SabotonEssentialsDB
+addon = session(lavaSaved)
+assert(not control("LAVASWIM", "ACTIVE").get() and control("LAVASWIM", "MARKER").get() == 1.1,
+    "lava swim must restore its marker but not its session-only activation")
 assert(not control("MINIMAP", "SHOWBUTTON").get(), "existing minimap preference must restore")
 assert(control("PARTYCOOLDOWNS", "VISIBILITY").get() == "group",
     "older cooldown settings without a visibility mode must default to party or raid")

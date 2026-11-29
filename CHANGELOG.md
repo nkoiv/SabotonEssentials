@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+## [0.10.2] - 2026-11-29
+
+- Add the Lava Swim timer, toggle, and in-game macro instructions. The user reports a successful Forever lava-jumping test; other conditions remain unverified.
+
+## [0.10.2-beta.1] - 2026-11-29
+
+- Explain the Lava Swim toggle and macro setup in its Options page, including the fallback window.
+
+## [0.10.2-beta] - 2026-11-29
+
+- Add an experimental manually toggled lava-swim timer; Forever timing and jump detection still need live verification.
+
 ## [0.10.1] - 2026-11-29
 
 - Add guild-only AutoGhetto helper searches, enabled by default.

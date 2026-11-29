@@ -105,6 +105,7 @@ end
 addon.TimerBars = { MakeMovable = function() end }
 assert(loadfile("src/Modules/AutoGhetto.lua"))("SabotonEssentials", addon)
 addon.modules.autoghetto.Start = function() ghettoStarted = true end
+assert(loadfile("src/Modules/LavaSwim.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 module:OnEnable()
 module:HandleCommand()
@@ -192,4 +193,33 @@ end
 assert(findHelper, "fallback AutoGhetto options must provide the search button")
 findHelper.scripts.OnClick(findHelper)
 assert(ghettoStarted, "fallback search button must invoke AutoGhetto")
+local lavaLauncher
+for _, frame in ipairs(frames) do
+    if frame.text == "Lava Swim: options" then lavaLauncher = frame end
+end
+assert(lavaLauncher, "fallback options must provide a Lava Swim launcher")
+lavaLauncher.scripts.OnClick(lavaLauncher)
+local lavaSchema = addon.modules.lavaswim:GetOptionsSchema()
+local lavaCheck, lavaHint, markerLabel
+for _, frame in ipairs(frames) do
+    if frame.kind == "CheckButton" and frame.label == "Show lava swim timer" then lavaCheck = frame end
+end
+for _, text in ipairs(fontStrings) do
+    if text.value == lavaSchema.options[1].description then lavaHint = text end
+    if text.value == "Jump marker (seconds remaining): 0.7s" then markerLabel = text end
+end
+assert(lavaCheck and not lavaCheck.checked and lavaHint and markerLabel,
+    "fallback Lava Swim page must show the toggle, instructions, and fractional marker")
+assert(lavaHint.value:find("/macro", 1, true) and lavaHint.value:find("/saboton lavaswim", 1, true)
+    and lavaHint.value:find("action bar", 1, true), "fallback options must explain macro setup")
+lavaCheck:SetChecked(true)
+lavaCheck.scripts.OnClick(lavaCheck)
+assert(lavaSchema.options[1].get(), "fallback checkbox must enable the timer")
+lavaCheck:SetChecked(false)
+lavaCheck.scripts.OnClick(lavaCheck)
+assert(not lavaSchema.options[1].get(), "fallback checkbox must disable the timer")
+addon.modules.lavaswim:HandleCommand("on")
+lavaLauncher.scripts.OnClick(lavaLauncher)
+lavaLauncher.scripts.OnClick(lavaLauncher)
+assert(lavaCheck.checked, "reopening the fallback page must reflect slash-command changes")
 print("Fallback options tests passed")

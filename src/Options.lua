@@ -460,7 +460,7 @@ local function createFallbackPanel()
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     local launchers = (addon.modules.spyenhancement and 1 or 0) + (addon.modules.mobtimer and 1 or 0)
         + (addon.modules.tankhelper and 1 or 0) + (addon.modules.partycooldowns and 1 or 0)
-        + (addon.modules.autoghetto and 1 or 0)
+        + (addon.modules.autoghetto and 1 or 0) + (addon.modules.lavaswim and 1 or 0)
     local anchorLaunchers = (addon.modules.extraattack and 1 or 0) + (addon.modules.tankhelper and 1 or 0)
     local general = {}
     for _, key in ipairs({ "chattabs", "minimap", "wowhead" }) do
@@ -571,6 +571,16 @@ local function createFallbackPanel()
         ghetto:SetPoint("BOTTOM", 0, 24 + offset)
         ghetto:SetText("AutoGhetto: options")
         ghetto:SetScript("OnClick", function() Options:HandleCommand("autoghetto") end)
+    end
+    if addon.modules.lavaswim then
+        local lava = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        lava:SetSize(290, 24)
+        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
+            + (addon.modules.tankhelper and 32 or 0) + (addon.modules.partycooldowns and 32 or 0)
+            + (addon.modules.autoghetto and 32 or 0)
+        lava:SetPoint("BOTTOM", 0, 24 + offset)
+        lava:SetText("Lava Swim: options")
+        lava:SetScript("OnClick", function() Options:HandleCommand("lavaswim") end)
     end
     local anchorRow = 0
     for _, key in ipairs({ "extraattack", "tankhelper" }) do
@@ -750,9 +760,13 @@ function Options:HandleCommand(message)
         self:ToggleSpyDashboard()
         return
     end
-    if message == "partycooldowns" or message == "autoghetto" then
+    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" then
         local module = addon.modules[message]
-        if not module then addon.Print((message == "autoghetto" and "AutoGhetto" or "Party Cooldowns") .. " options are unavailable.") return end
+        if not module then
+            local name = message == "autoghetto" and "AutoGhetto" or message == "lavaswim" and "Lava Swim" or "Party Cooldowns"
+            addon.Print(name .. " options are unavailable.")
+            return
+        end
         local category = self.moduleCategories and self.moduleCategories[message]
         if category then Settings.OpenToCategory(category:GetID()) return end
         self.moduleWindows = self.moduleWindows or {}
