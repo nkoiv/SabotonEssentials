@@ -34,12 +34,31 @@ The addon searches a bounded
 sample of the player Who list and sends hidden addon whispers; only available,
 opted-in SabotonEssentials players respond. Once the chosen helper accepts, the
 addon verifies the two-person group, promotes the helper, waits to observe the
-new leader, and requests to leave. The game controls the actual relocation.
+new leader, and requests to leave. The helper's accepted invitation popup is
+dismissed after the matching group is observed. The game controls the actual relocation.
 
-This is experimental and has **not yet been verified in game**. Who results
-are limited, replace the current Who list and may be affected by another addon
-or your own search. A search can miss available helpers; repeated searches use
-different level ranges. Client restrictions, chat throttling, name formats,
+**Use guild members only** is on by default in the requester's AutoGhetto
+Options, searching their guild across all levels. It does not change who the
+player offers to help. The requester must be in a guild; only Who results with
+a readable matching guild are contacted. Turn it off to search more broadly.
+Helpers still need to opt in and meet the solo, outside-instance and
+out-of-combat rules.
+
+This is experimental: one in-game test completed the leadership transfer and
+group departure, but an earlier background Who search timed out for an
+unknown reason. Other scenarios still need in-game verification.
+Who results are limited, replace the current Who list and may be affected by
+another addon or your own search. Close Who and Friends windows before starting.
+The addon temporarily routes Who results to the UI and suppresses hidden Who
+window updates; those windows are restored after the result or timeout. A
+search can miss available helpers; repeated searches use
+different level ranges when guild-only mode is off. Guild-only searches can
+still miss helpers if the guild's results exceed the client or addon limit.
+For troubleshooting, use `/saboton autoghetto debug on` on each client and
+`/saboton autoghetto debug off` to stop. Debugging resets on reload and prints
+the Who query, results and helper handshake to chat, including player and guild
+names; review them before sharing. A Who update can belong to another search.
+Client restrictions, chat throttling, name formats,
 faction/realm boundaries, invite or leadership rules, and combat may prevent
 the handoff. A Who request times out after 10 seconds, and a search is limited
 to 75 seconds overall; a completed sample waits up to eight seconds for responses.
@@ -235,6 +254,7 @@ All commands go through `/saboton <module> <command>`.
 - `/saboton help` - list available modules
 - `/saboton autoghetto go` / `cancel` - search for a helper / stop the current search
 - `/saboton autoghetto on` / `off` - opt in or out as a helper
+- `/saboton autoghetto debug on` / `debug off` - enable or disable session-only diagnostic chat
 - `/saboton partycooldowns` - [Party Cooldowns commands](docs/PARTY_COOLDOWNS.md#commands)
 - `/saboton chattabs` / `enable` / `disable` / `status` - toggle, set, or report chat-tab hover hiding
 - `/saboton chattabs font <default|friz|arial|morpheus|skurri>` / `size <8-24|default>` - change chat message appearance
@@ -346,7 +366,7 @@ The persistence integration suite loads Lua files in TOC order through `tests/ad
 
 Party-cooldown tests cover state freshness at the exact 180-second boundary, unknown invalidation, unclamped reports, cast deduplication, restoration as estimates, strict payload validation, pacing/retries, sender/class checks, shared options/persistence, surname ambiguity, restrictions and drag handles. Run `tests/test_party_cooldowns.lua` and `tests/test_party_cooldown_module.lua` alongside the shared timer and persistence suites.
 
-AutoGhetto tests simulate discovery, helper eligibility, invite matching, group verification, timeouts, cancellation and button visibility. Run `tests/test_autoghetto.lua` alongside the shared options and persistence suites; the actual group handoff and relocation still need in-game testing.
+AutoGhetto tests simulate discovery, helper eligibility, invite matching, group verification, timeouts, cancellation and button visibility. Run `tests/test_autoghetto.lua` alongside the shared options and persistence suites; further in-game testing is needed.
 
 The guild-sync tests simulate multiple clients, restrictions, lost data/ACKs, throttling, concurrent initiators, invalid records, and transfer limits. Run `tests/test_guild_sync.lua` for the transport, `tests/test_guild_sync_recovery.lua` for twenty-client bursts, disconnects/reconnects and exact idle-timeout boundaries, `tests/test_spy_enhancement.lua` for the Spy adapter, and `tests/test_spy_options.lua` for modern/fallback dashboard controls, alongside the persistence/core tests. Basic two-client transfers were confirmed in-game on beta.3; twenty-client load, Forever sender/receiver combat, roster behavior, and visual layout still require in-game validation before release.
 

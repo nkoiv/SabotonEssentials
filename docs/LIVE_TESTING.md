@@ -53,11 +53,24 @@ the full beta checklist and state meanings.
 Use two consenting clients with this version of SabotonEssentials. Start with
 the requester alone in a dungeon and the opted-in helper alone in the overworld;
 do not test with an unrelated group or an instance you cannot safely leave.
-This feature has not yet been verified in game.
+One beta.4 test completed the leadership transfer and group departure. An
+earlier background Who search timed out for an unknown reason; repeat the
+checks below to investigate that failure and other scenarios.
 
+- [ ] Enable `/saboton autoghetto debug on` on both clients and capture the
+      Who request, event or timeout, candidate filtering, and helper messages.
+      Debug output contains player and guild names; review before sharing.
+      Confirm `/saboton autoghetto debug off` and reload disable the trace.
 - [ ] Start from the settings button and confirm Who results, addon whisper
       delivery, matching invite auto-acceptance, leadership transfer, group
       departure, and the actual destination. Record failures or blocked actions.
+- [ ] Confirm the accepted invite popup closes after the helper joins, while
+      unrelated or manually accepted invitations are left alone.
+- [ ] Confirm a background Who search does not open the Who window, and that
+      normal Who/Friends updates work after a result, cancellation or timeout.
+      Also open the window manually during a search and check its behavior.
+- [ ] Record the requester's chat messages during promotion and departure;
+      check both delayed roster information and the party-leader change.
 - [ ] Check the helper explanation is readable and does not overlap controls
       in native and fallback options at the usual UI scale.
 - [ ] Check the hearthstone button appears only while alone in a dungeon, at
@@ -73,6 +86,10 @@ This feature has not yet been verified in game.
 - [ ] Check crowded Who results, different level ranges and names, repeated
       attempts, restrictions, and another addon using Who. Verify opt-in restore
       after reload and relog, accounting for the SavedVariables limitation.
+- [ ] Enable guild-only search on the requester and check that opted-in
+      guildmates at different levels can respond while other guilds cannot.
+      Try without a guild and with an unavailable guild name, then disable the
+      setting and check ordinary searches. Confirm the setting survives reload.
 
 ## Tank Target and nameplates
 

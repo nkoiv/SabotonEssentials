@@ -174,12 +174,17 @@ for _, text in ipairs(fontStrings) do
 end
 assert(description and description.width == 350 and description.height == 88
     and description.justifyH == "LEFT", "fallback options must show the helper explanation")
-local helperCheckbox
+local helperCheckbox, guildCheckbox
 for _, frame in ipairs(frames) do
     if frame.kind == "CheckButton" and frame.label == "Offer to help with dungeon exits" then helperCheckbox = frame end
+    if frame.kind == "CheckButton" and frame.label == "Use guild members only" then guildCheckbox = frame end
 end
 assert(helperCheckbox and description.point[3] - description.height > helperCheckbox.point[3],
     "fallback explanation must not overlap the opt-in checkbox")
+assert(guildCheckbox and guildCheckbox.checked, "guild-only search must be available and on by default")
+guildCheckbox:SetChecked(false)
+guildCheckbox.scripts.OnClick(guildCheckbox)
+assert(not addon.modules.autoghetto:GetOptionsSchema().options[2].get(), "fallback checkbox must update guild-only search")
 local findHelper
 for _, frame in ipairs(frames) do
     if frame.text == "Find a helper" then findHelper = frame end

@@ -5,7 +5,8 @@ end
 
 local function client(name, inside)
     local c = { name = name, inside = inside, kind = inside and "party" or "none", messages = {},
-        sent = {}, invites = {}, accepted = 0, promotions = 0, leaves = 0, who = {} }
+        sent = {}, invites = {}, accepted = 0, promotions = 0, leaves = 0, who = {},
+        whoEvents = { FriendsFrame = true, LFGWhoListFrame = true } }
     clients[name:lower()] = c
     local addon = { modules = {}, Print = function(message) c.messages[#c.messages + 1] = message end }
     function addon.RegisterModule(key, module) addon.modules[key] = module end
@@ -17,6 +18,8 @@ local function client(name, inside)
     current = c
     c.module:OnEnable()
     c.module:FinishRestore()
+    c.initialGuildOnly = c.module:GetOptionsSchema().options[2].get()
+    c.module:GetOptionsSchema().options[2].set(false)
     return c
 end
 
@@ -29,13 +32,26 @@ function IsInInstance() return current.inside, current.kind end
 function InCombatLockdown() return current.combat or nil end
 function UnitName(unit)
     if unit == "player" then return current.name end
-    if unit == "party1" then return current.peer end
+    if unit == "party1" then return current.peer, current.peerSecond end
 end
 function UnitIsGroupLeader(unit)
     if unit == "player" then return current.leader == "player" end
     if unit == "party1" then return current.leader == "peer" end
 end
 function GetNumSubgroupMembers() return current.members or 0 end
+function GetGuildInfo(unit) assert(unit == "player") return current.guild end
+function GetNormalizedRealmName() return "HomeRealm" end
+WHO_TAG_GUILD = "g-"
+local function whoWindow(name)
+    return {
+        IsVisible = function() return current.openWho == name end,
+        IsEventRegistered = function() return current.whoEvents[name] end,
+        UnregisterEvent = function() current.whoEvents[name] = false end,
+        RegisterEvent = function() current.whoEvents[name] = true end,
+    }
+end
+FriendsFrame, LFGWhoListFrame = whoWindow("FriendsFrame"), whoWindow("LFGWhoListFrame")
+WhoFrame = whoWindow("WhoFrame")
 UIParent = {
     GetWidth = function() return 1000 end,
     GetCenter = function() return 500, 400 end,
@@ -60,6 +76,7 @@ function methods:GetCenter() return 500 + self.x, 400 + self.y end
 function methods:StartMoving() self.moving = true end
 function methods:StopMovingOrSizing() self.moving = false end
 function methods:RegisterEvent(event) self.events[event] = true end
+function methods:IsEventRegistered(event) return self.events[event] or false end
 function methods:SetScript(name, fn) self.scripts[name] = fn end
 function methods:CreateTexture()
     return setmetatable({ events = {}, scripts = {}, x = 0, y = 0 }, { __index = methods })
@@ -75,9 +92,13 @@ function CreateFrame()
     return frame
 end
 C_FriendList = {
+    SetWhoToUi = function(value) current.whoToUi = value end,
     SendWho = function(query) current.query = query end,
     GetNumWhoResults = function() return #current.who end,
-    GetWhoInfo = function(index) return { fullName = current.who[index] } end,
+    GetWhoInfo = function(index)
+        local info = current.who[index]
+        return type(info) == "table" and info or { fullName = info }
+    end,
 }
 C_ChatInfo = {
     RegisterAddonMessagePrefix = function() return 0 end,
@@ -90,10 +111,18 @@ C_ChatInfo = {
 }
 C_PartyInfo = {
     InviteUnit = function(name) current.invites[#current.invites + 1] = name end,
-    PromoteToLeader = function(unit) assert(unit == "party1") current.promotions = current.promotions + 1 end,
+    PromoteToLeader = function(name) current.promotedName = name current.promotions = current.promotions + 1 end,
     LeaveParty = function() current.leaves = current.leaves + 1 end,
 }
 function AcceptGroup() current.accepted = current.accepted + 1 end
+function StaticPopup_FindVisible(kind)
+    if current.popup and current.popup.kind == kind then return current.popup end
+end
+function StaticPopup_Hide(kind)
+    assert(current.popup and current.popup.kind == kind and current.popup.inviteAccepted == 1)
+    current.hiddenPopup = current.popup
+    current.popup = nil
+end
 
 local function event(c, name, ...)
     current = c
@@ -116,6 +145,10 @@ local function host(c, enabled)
     current = c
     c.module:GetOptionsSchema().options[1].set(enabled)
 end
+local function useGuild(c, enabled)
+    current = c
+    c.module:GetOptionsSchema().options[2].set(enabled)
+end
 local function start(c, names)
     c.who = names
     current = c
@@ -129,10 +162,78 @@ local function group(c, peer, leader, members)
     event(c, "GROUP_ROSTER_UPDATE")
 end
 
+local function hasMessage(c, text)
+    for _, message in ipairs(c.messages) do
+        if message:find(text, 1, true) then return true end
+    end
+    return false
+end
+
+-- Debug is opt-in and reports a missing Who event without claiming the
+-- server accepted the request. Turning it off stops diagnostic output.
+setup()
+local debugGuest = client("DebugGuest", true)
+debugGuest.guild = "The Guild"
+useGuild(debugGuest, true)
+current = debugGuest
+debugGuest.module:HandleCommand("debug on")
+debugGuest.module:Start()
+tick(debugGuest, 10)
+assert(hasMessage(debugGuest, "WHO_LIST_UPDATE registration=true"))
+assert(hasMessage(debugGuest, 'SendWho query=g-"The Guild"'))
+assert(hasMessage(debugGuest, "successful call does not confirm a server response"))
+assert(hasMessage(debugGuest, "event received=false"))
+assert(hasMessage(debugGuest, "player search did not return results"))
+current = debugGuest
+debugGuest.module:HandleCommand("debug off")
+local messageCount = #debugGuest.messages
+event(debugGuest, "WHO_LIST_UPDATE")
+assert(#debugGuest.messages == messageCount, "debug off must suppress diagnostic events")
+
+setup()
+debugGuest = client("DebugGuest", true)
+current = debugGuest
+debugGuest.module:Start()
+event(debugGuest, "WHO_LIST_UPDATE")
+assert(not hasMessage(debugGuest, "AutoGhetto debug"), "a fresh module must not enable debugging")
+
+setup()
+debugGuest = client("DebugGuest", true)
+current = debugGuest
+debugGuest.module:HandleCommand("debug on")
+local originalSendWho = C_FriendList.SendWho
+C_FriendList.SendWho = function() error("blocked by client") end
+debugGuest.module:Start()
+C_FriendList.SendWho = originalSendWho
+assert(hasMessage(debugGuest, "SendWho call=false"))
+assert(hasMessage(debugGuest, "blocked by client"))
+assert(debugGuest.whoEvents.FriendsFrame and debugGuest.whoEvents.LFGWhoListFrame)
+
+-- Both clients can trace discovery and the helper's eligibility without
+-- changing the matching handshake.
+setup()
+debugGuest = client("DebugGuest", true)
+local debugHelper = client("DebugHelper", false)
+host(debugHelper, true)
+current = debugGuest
+debugGuest.module:HandleCommand("debug on")
+current = debugHelper
+debugHelper.module:HandleCommand("debug on")
+start(debugGuest, { "DebugHelper" })
+assert(hasMessage(debugGuest, "WHO_LIST_UPDATE received"))
+assert(hasMessage(debugGuest, "Who row 1: name=DebugHelper"))
+assert(hasMessage(debugGuest, "Who candidates=1"))
+assert(hasMessage(debugGuest, "send ASK to DebugHelper"))
+assert(hasMessage(debugHelper, "received ASK from DebugGuest"))
+assert(hasMessage(debugHelper, "helper state: opted-in=true, ready=true, solo=true"))
+assert(hasMessage(debugGuest, "received READY from DebugHelper"))
+assert(#debugGuest.invites == 1, "debugging must not change the handshake")
+
 -- The compact button is visible only while solo in a dungeon and starts at
 -- three quarters of the screen width. Its header saves and restores movement.
 setup()
 local guest, helper = client("Guest", true), client("Helper", false)
+assert(guest.initialGuildOnly and helper.initialGuildOnly, "guild-only search must default on")
 assert(guest.module.frame.shown and guest.module.frame.x == 250 and guest.module.frame.y == 0)
 assert(not helper.module.frame.shown)
 current = guest
@@ -222,13 +323,167 @@ event(helper, "PARTY_INVITE_REQUEST", "SomeoneElse")
 assert(helper.accepted == 0)
 event(helper, "PARTY_INVITE_REQUEST", "Guest")
 assert(helper.accepted == 1)
+helper.popup = { kind = "PARTY_INVITE" }
+group(helper, "Guest", "peer")
+tick(helper)
+assert(helper.hiddenPopup and helper.hiddenPopup.inviteAccepted == 1 and not helper.popup,
+    "only a confirmed accepted invite should have its popup dismissed")
 group(guest, "Helper", "player")
+assert(guest.promotions == 1 and guest.promotedName == "Helper" and guest.leaves == 0)
+guest.leader = "peer"
+event(guest, "PARTY_LEADER_CHANGED")
+assert(guest.leaves == 1)
+event(guest, "GROUP_ROSTER_UPDATE")
+assert(guest.leaves == 1)
+
+-- Guild-only mode queries all guild levels and never probes similarly named
+-- guilds, other realms, or rows whose guild is unavailable.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+guest.guild, helper.guild = "The Guild", "The Guild"
+host(helper, true)
+useGuild(guest, true)
+start(guest, {
+    { fullName = "Other", fullGuildName = "The Guild Friends" },
+    { fullName = "Remote", fullGuildName = "The Guild-OtherRealm" },
+    { fullName = "Unknown" },
+    { fullName = "Helper", fullGuildName = "The Guild-HomeRealm" },
+})
+assert(guest.query == 'g-"The Guild"' and #guest.invites == 1 and guest.invites[1] == "Helper")
+assert(#guest.sent == 2 and guest.sent[1].target == "Helper" and guest.sent[2].target == "Helper")
+local warnedMissingGuild
+for _, message in ipairs(guest.messages) do
+    if message:find("no readable guild", 1, true) then warnedMissingGuild = true end
+end
+assert(warnedMissingGuild, "unreadable guild names must be reported")
+
+-- A guild search requires a readable guild and respects localized Who tags.
+setup()
+guest = client("Guest", true)
+useGuild(guest, true)
+current = guest
+guest.module:Start()
+assert(not guest.query and guest.messages[#guest.messages]:find("join a guild", 1, true))
+guest.guild = "The Guild"
+WHO_TAG_GUILD = "custom-"
+guest.module:Start()
+assert(guest.query == 'custom-"The Guild"')
+WHO_TAG_GUILD = "g-"
+
+-- Changing the guild or its filter must cancel an in-flight guild search.
+for _, change in ipairs({ "guild", "setting" }) do
+    setup()
+    guest = client("Guest", true)
+    guest.guild = "The Guild"
+    useGuild(guest, true)
+    guest.who = { { fullName = "Helper", fullGuildName = "The Guild" } }
+    current = guest
+    guest.module:Start()
+    if change == "guild" then guest.guild = "Another Guild" else useGuild(guest, false) end
+    event(guest, "WHO_LIST_UPDATE")
+    tick(guest)
+    assert(#guest.sent == 0 and guest.module.status.text == "Cancelled", change)
+end
+
+-- A surname split across UnitName returns must still use the chosen full
+-- player name, rather than a unit token, when promoting.
+setup()
+guest, helper = client("Guest", true), client("Helper Axe", false)
+host(helper, true)
+start(guest, { "Helper Axe" })
+guest.peerSecond = "Axe"
+group(guest, "Helper", "player")
+assert(guest.promotedName == "Helper Axe" and guest.promotions == 1)
+
+-- A background Who request must restore only registrations it changed, after
+-- the event dispatch, including cancellation and a late response.
+setup()
+guest = client("Guest", true)
+guest.whoEvents.LFGWhoListFrame = false
+current = guest
+guest.module:Start()
+assert(guest.whoToUi and not guest.whoEvents.FriendsFrame and not guest.whoEvents.LFGWhoListFrame)
+guest.module:HandleCommand("cancel")
+assert(not guest.whoEvents.FriendsFrame)
+event(guest, "WHO_LIST_UPDATE")
+assert(not guest.whoEvents.FriendsFrame, "restore after Who event dispatch, not inside it")
+tick(guest)
+assert(not guest.whoToUi and guest.whoEvents.FriendsFrame and not guest.whoEvents.LFGWhoListFrame)
+
+-- A failed or timed-out Who request must restore the client's event handlers.
+for _, failure in ipairs({ "send", "timeout" }) do
+    setup()
+    guest = client("Guest", true)
+    local sendWho = C_FriendList.SendWho
+    if failure == "send" then C_FriendList.SendWho = function() error("blocked") end end
+    current = guest
+    guest.module:Start()
+    C_FriendList.SendWho = sendWho
+    if failure == "timeout" then tick(guest, 10) end
+    assert(guest.whoEvents.FriendsFrame and guest.whoEvents.LFGWhoListFrame and not guest.whoToUi, failure)
+end
+
+-- A manually opened Who window keeps its routing and registration.
+setup()
+guest = client("Guest", true)
+current = guest
+guest.module:Start()
+guest.openWho = "FriendsFrame"
+tick(guest)
+assert(guest.whoToUi and guest.whoEvents.FriendsFrame)
+
+-- A newer invite invalidates the accepted-invite popup cleanup.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Helper" })
+event(helper, "PARTY_INVITE_REQUEST", "Guest")
+event(helper, "PARTY_INVITE_REQUEST", "SomeoneElse")
+helper.popup = { kind = "PARTY_INVITE" }
+group(helper, "Guest", "peer")
+tick(helper)
+assert(helper.popup and not helper.hiddenPopup, "never hide a newer unrelated invite")
+
+-- A failed acceptance must leave the invitation popup for the helper.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Helper" })
+local acceptGroup = AcceptGroup
+AcceptGroup = function() return false end
+event(helper, "PARTY_INVITE_REQUEST", "Guest")
+AcceptGroup = acceptGroup
+helper.popup = { kind = "PARTY_INVITE" }
+group(helper, "Guest", "peer")
+tick(helper)
+assert(helper.popup and not helper.hiddenPopup)
+
+-- Roster data can become readable after the group event; leadership can also
+-- change without a subsequent roster event.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Helper" })
+group(guest, nil, "player")
+assert(guest.promotions == 0 and guest.leaves == 0)
+guest.peer = "Helper"
+tick(guest)
 assert(guest.promotions == 1 and guest.leaves == 0)
 guest.leader = "peer"
-event(guest, "GROUP_ROSTER_UPDATE")
+tick(guest, 0.25)
 assert(guest.leaves == 1)
-event(guest, "GROUP_ROSTER_UPDATE")
-assert(guest.leaves == 1)
+
+-- Wait for the client's leader flag rather than treating an incomplete roster
+-- as proof that the player cannot promote.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Helper" })
+group(guest, "Helper", nil)
+assert(guest.promotions == 0 and guest.leaves == 0)
+guest.leader = "player"
+tick(guest)
+assert(guest.promotions == 1)
 
 -- Offers that arrive after the final probe must still be usable.
 setup()

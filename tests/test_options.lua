@@ -98,6 +98,7 @@ end
 assert(table.concat(categoryOrder, ",") == "AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
     "module categories must have a stable order")
 assert(controls.SABOTONESSENTIALS_AUTOGHETTO_HOSTING.data.setting.default == false)
+assert(controls.SABOTONESSENTIALS_AUTOGHETTO_GUILDONLY.data.setting.default == true)
 local foundGhettoAction, description, descriptionIndex, checkboxIndex = false, nil, nil, nil
 for index, row in ipairs(categories.AutoGhetto.rows) do
     if row.template == "button" and row.data.buttonText == "Find a helper" then foundGhettoAction = true end

@@ -424,12 +424,16 @@ GetBuildInfo = nil
 C_ChatInfo = { RegisterAddonMessagePrefix = function() return 0 end }
 addon = session(nil)
 assert(not control("AUTOGHETTO", "HOSTING").get(), "AutoGhetto hosting must default off")
+assert(control("AUTOGHETTO", "GUILDONLY").get(), "guild-only search must default on")
 control("AUTOGHETTO", "HOSTING").set(true)
+control("AUTOGHETTO", "GUILDONLY").set(false)
 saved = SabotonEssentialsDB
 assert(saved.modules.autoghetto.hosting == true, "AutoGhetto opt-in must be saved")
+assert(saved.modules.autoghetto.guildOnly == false, "guild-only search must be saved")
 addon = session(saved)
 assert(control("AUTOGHETTO", "HOSTING").get() and addon.modules.autoghetto.registered,
     "AutoGhetto opt-in must restore and register messaging")
+assert(not control("AUTOGHETTO", "GUILDONLY").get(), "guild-only search must restore")
 addon.modules.autoghetto:LoadPersistentState({ position = { x = 125, y = -70 } })
 addon.SaveSettings()
 saved = SabotonEssentialsDB

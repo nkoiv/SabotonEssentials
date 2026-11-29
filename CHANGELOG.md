@@ -2,6 +2,24 @@
 
 ## Unreleased
 
+## [0.10.1] - 2026-11-29
+
+- Add guild-only AutoGhetto helper searches, enabled by default.
+- Improve the group handoff and background Who window handling, and add opt-in diagnostics.
+- A two-client test completed the leadership transfer and group departure; intermittent Who timeouts remain under investigation.
+
+## [0.10.0-beta.4] - 2026-11-29
+
+- Add opt-in session-only AutoGhetto diagnostics for Who searches and helper handshakes.
+
+## [0.10.0-beta.3] - 2026-11-29
+
+- Add an optional guild-only AutoGhetto helper search.
+
+## [0.10.0-beta.2] - 2026-11-29
+
+- Fix AutoGhetto's promotion target, accepted-invite popup cleanup, and background Who window handling; the complete handoff still needs live verification.
+
 ## [0.10.0-beta.1] - 2026-11-29
 
 - Explain the AutoGhetto helper opt-in and its conditions in the options page.
