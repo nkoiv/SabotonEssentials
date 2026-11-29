@@ -1,6 +1,6 @@
 # Saboton Essentials
 
-A modular World of Warcraft Forever addon with party cooldown tracking, combat alerts, gathering and mob timers, chat-tab visibility, tank-target nameplate marks, Spy enhancements, and creature links. Configure it through Options or `/saboton` commands.
+A modular World of Warcraft Forever addon with dungeon-exit assistance, party cooldown tracking, combat alerts, gathering and mob timers, chat-tab visibility, tank-target nameplate marks, Spy enhancements, and creature links. Configure it through Options or `/saboton` commands.
 
 ## Getting started
 
@@ -8,13 +8,44 @@ A modular World of Warcraft Forever addon with party cooldown tracking, combat a
 2. Read [Modules](#modules) for feature defaults and limitations. Party Cooldowns display is off by default, but cooldown sharing is on.
 3. Use [Commands](#commands) for the slash-command reference and [Configuration](#configuration) for saved-settings limitations.
 
-For contributors: [technical notes](#technical-notes), [tests](#tests), [live-testing checklist](docs/LIVE_TESTING.md), [settings lifecycle](docs/SETTINGS_LIFECYCLE.md), and [releases](#releases).
+For contributors: [module authoring instructions](.github/instructions/new-module.instructions.md), [technical notes](#technical-notes), [tests](#tests), [live-testing checklist](docs/LIVE_TESTING.md), [settings lifecycle](docs/SETTINGS_LIFECYCLE.md), and [releases](#releases).
 
 ## AI disclaimer
 
 Generative AI was heavily utilized in creation of this mod and the modules below.
 
 ## Modules
+
+### AutoGhetto (`autoghetto`) - experimental
+
+AutoGhetto helps a player alone in a dungeon leave via the game's group-removal
+behavior. In Options, **Offer to help with dungeon exits** is off by default.
+The options page explains that an opted-in helper answers requests only while
+solo, outside instances, and out of combat. They automatically accept only an
+invite matching a recent request.
+
+The dungeon player must also be solo and out of combat. A small hearthstone
+button appears while alone in a dungeon, initially three-quarters across the
+screen. Drag its **GHETTO** header to move it; its position is saved. Click
+the icon to search, or click it again to cancel. The button also shows search
+and timeout status. Alternatively, use **Find a helper** in AutoGhetto Options
+or `/saboton autoghetto go` (`/saboton options autoghetto` opens its options).
+The addon searches a bounded
+sample of the player Who list and sends hidden addon whispers; only available,
+opted-in SabotonEssentials players respond. Once the chosen helper accepts, the
+addon verifies the two-person group, promotes the helper, waits to observe the
+new leader, and requests to leave. The game controls the actual relocation.
+
+This is experimental and has **not yet been verified in game**. Who results
+are limited, replace the current Who list and may be affected by another addon
+or your own search. A search can miss available helpers; repeated searches use
+different level ranges. Client restrictions, chat throttling, name formats,
+faction/realm boundaries, invite or leadership rules, and combat may prevent
+the handoff. A Who request times out after 10 seconds, and a search is limited
+to 75 seconds overall; a completed sample waits up to eight seconds for responses.
+If it stops, check your group and any pending invite. Cancel does
+not revoke an invite already sent. The helper opt-in is account-wide and subject
+to the SavedVariables limitation in [Configuration](#configuration).
 
 ### Party Cooldowns (`partycooldowns`) - beta
 
@@ -193,6 +224,8 @@ The addon includes `Media\squeak.mp3`, `Media\kaching.mp3`, `Media\HumanMaleAggr
 
 Settings, custom gatherables, and frame positions are stored in the account-wide `SabotonEssentialsDB` SavedVariables database. WoW writes it on `/reload` or a normal logout and restores it when the addon loads. The addon kit documented a bug in Forever beta build 1.60.1.69893 where the client writes SavedVariables but does not load them again; its status on later builds is not established here. On an affected build, these settings can still reset despite being saved. There is currently no built-in workaround.
 
+Native Options includes brief explanations beneath selected controls, including the Miss Alerts combat window and Party Cooldowns sharing. AutoGhetto also explains its helper opt-in above the checkbox. The module-specific fallback windows include these descriptions for the controls they expose.
+
 For contributors, the [settings lifecycle](docs/SETTINGS_LIFECYCLE.md) describes initialization, restore, and snapshot behavior.
 
 ## Commands
@@ -200,6 +233,8 @@ For contributors, the [settings lifecycle](docs/SETTINGS_LIFECYCLE.md) describes
 All commands go through `/saboton <module> <command>`.
 
 - `/saboton help` - list available modules
+- `/saboton autoghetto go` / `cancel` - search for a helper / stop the current search
+- `/saboton autoghetto on` / `off` - opt in or out as a helper
 - `/saboton partycooldowns` - [Party Cooldowns commands](docs/PARTY_COOLDOWNS.md#commands)
 - `/saboton chattabs` / `enable` / `disable` / `status` - toggle, set, or report chat-tab hover hiding
 - `/saboton chattabs font <default|friz|arial|morpheus|skurri>` / `size <8-24|default>` - change chat message appearance
@@ -310,6 +345,8 @@ GitHub Actions also runs the Lua 5.1 suites on branch pushes and pull requests, 
 The persistence integration suite loads Lua files in TOC order through `tests/addon_harness.lua`. It requires Lua file I/O, which the Fengari CLI does not provide. The harness checks that `src/Options.xml` exists but does not execute XML; client-side template loading still needs in-game validation. The party-cooldown module suite deliberately loads only its dependencies.
 
 Party-cooldown tests cover state freshness at the exact 180-second boundary, unknown invalidation, unclamped reports, cast deduplication, restoration as estimates, strict payload validation, pacing/retries, sender/class checks, shared options/persistence, surname ambiguity, restrictions and drag handles. Run `tests/test_party_cooldowns.lua` and `tests/test_party_cooldown_module.lua` alongside the shared timer and persistence suites.
+
+AutoGhetto tests simulate discovery, helper eligibility, invite matching, group verification, timeouts, cancellation and button visibility. Run `tests/test_autoghetto.lua` alongside the shared options and persistence suites; the actual group handoff and relocation still need in-game testing.
 
 The guild-sync tests simulate multiple clients, restrictions, lost data/ACKs, throttling, concurrent initiators, invalid records, and transfer limits. Run `tests/test_guild_sync.lua` for the transport, `tests/test_guild_sync_recovery.lua` for twenty-client bursts, disconnects/reconnects and exact idle-timeout boundaries, `tests/test_spy_enhancement.lua` for the Spy adapter, and `tests/test_spy_options.lua` for modern/fallback dashboard controls, alongside the persistence/core tests. Basic two-client transfers were confirmed in-game on beta.3; twenty-client load, Forever sender/receiver combat, roster behavior, and visual layout still require in-game validation before release.
 

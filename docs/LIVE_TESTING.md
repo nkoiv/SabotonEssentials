@@ -21,6 +21,8 @@ defaults, commands, limitations and the full release procedure.
 - [ ] Load the addon, open its native Options pages, and exercise affected
       controls. Where the client lacks native Settings, check the fallback
       panel instead; mock tests do not load XML templates.
+- [ ] Check the inline option explanations wrap without overlapping controls,
+      including Miss Alerts and the paged Party Cooldowns fallback window.
 - [ ] Change an affected setting or position, `/reload`, and check whether it
       returns. Repeat after a normal full logout and relog.
 - [ ] Record the client build and distinguish addon save behavior from the
@@ -45,6 +47,32 @@ the full beta checklist and state meanings.
       estimates and SavedVariables may not reload on affected clients.
 - [ ] Check the preview, movement and paging without interpreting simulated rows
       as transmitted data.
+
+## AutoGhetto
+
+Use two consenting clients with this version of SabotonEssentials. Start with
+the requester alone in a dungeon and the opted-in helper alone in the overworld;
+do not test with an unrelated group or an instance you cannot safely leave.
+This feature has not yet been verified in game.
+
+- [ ] Start from the settings button and confirm Who results, addon whisper
+      delivery, matching invite auto-acceptance, leadership transfer, group
+      departure, and the actual destination. Record failures or blocked actions.
+- [ ] Check the helper explanation is readable and does not overlap controls
+      in native and fallback options at the usual UI scale.
+- [ ] Check the hearthstone button appears only while alone in a dungeon, at
+      three-quarters screen width initially. Drag its header out of combat,
+      reload and verify its saved position; check combat blocks dragging.
+- [ ] Start and cancel from the button. With no helper responding, check the
+      status changes from Searching to No helper and that a retry is possible.
+- [ ] Confirm an opted-out, grouped, in-combat, or instanced helper does not
+      respond or accept. Confirm unrelated and expired invites are not accepted.
+- [ ] Change or cancel the request during each phase, add an unrelated party
+      member, and test combat and zone changes. Check that the addon does not
+      promote or leave an unexpected group; a sent invite may still be accepted.
+- [ ] Check crowded Who results, different level ranges and names, repeated
+      attempts, restrictions, and another addon using Who. Verify opt-in restore
+      after reload and relog, accounting for the SavedVariables limitation.
 
 ## Tank Target and nameplates
 

@@ -1,4 +1,34 @@
 <Ui xmlns="http://www.blizzard.com/wow/ui/">
+    <Frame name="SabotonInfoTextTemplate" mixin="SabotonInfoTextMixin" virtual="true">
+        <Size y="100"/>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="InfoText" inherits="GameFontHighlightSmall" justifyH="LEFT" justifyV="TOP">
+                    <Size y="88"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="37" y="-6"/>
+                        <Anchor point="TOPRIGHT" x="-15" y="-6"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+
+    <Frame name="SabotonOptionInfoTextTemplate" mixin="SabotonInfoTextMixin" virtual="true">
+        <Size y="64"/>
+        <Layers>
+            <Layer level="OVERLAY">
+                <FontString parentKey="InfoText" inherits="GameFontHighlightSmall" justifyH="LEFT" justifyV="TOP">
+                    <Size y="58"/>
+                    <Anchors>
+                        <Anchor point="TOPLEFT" x="37" y="-3"/>
+                        <Anchor point="TOPRIGHT" x="-15" y="-3"/>
+                    </Anchors>
+                </FontString>
+            </Layer>
+        </Layers>
+    </Frame>
+
     <!-- Inline text-input row for the Settings vertical list, matching the built-in checkbox/slider/dropdown row style. -->
     <Frame name="SabotonTextInputControlTemplate" inherits="SettingsListElementTemplate" mixin="SabotonTextInputControlMixin" virtual="true">
         <Size x="280" y="26"/>

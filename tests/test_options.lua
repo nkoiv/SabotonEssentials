@@ -8,7 +8,7 @@ assert(loadfile("src/Support/PartyCooldowns.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/CooldownSync.lua"))("SabotonEssentials", addon)
 C_Spell = { GetSpellName = function(id) return tostring(id) end }
 LOCALIZED_CLASS_NAMES_MALE = {}
-for _, name in ipairs({ "ChatTabs", "ExtraAttack", "GatheringTimer", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
+for _, name in ipairs({ "AutoGhetto", "ChatTabs", "ExtraAttack", "GatheringTimer", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
     assert(loadfile("src/Modules/" .. name .. ".lua"))("SabotonEssentials", addon)
 end
 
@@ -25,6 +25,9 @@ for key, module in pairs(addon.modules) do
         spec.set = function(value) writes = writes + 1 values[key][optionKey] = value end
     end
     module.GetOptionsSchema = function() return schema end
+end
+for _, spec in ipairs(schemas.tankhelper.options) do
+    if spec.key == "spellList" then spec.description = "Hidden option description" end
 end
 
 local function initializer(template, data)
@@ -92,8 +95,52 @@ for _, name in ipairs({ "Extra Attack", "Miss Alerts" }) do
     end
     assert(found, name .. " must provide text positioning in native options")
 end
-assert(table.concat(categoryOrder, ",") == "Chat Tabs,Extra Attack,Gathering Timer,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
+assert(table.concat(categoryOrder, ",") == "AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
     "module categories must have a stable order")
+assert(controls.SABOTONESSENTIALS_AUTOGHETTO_HOSTING.data.setting.default == false)
+local foundGhettoAction, description, descriptionIndex, checkboxIndex = false, nil, nil, nil
+for index, row in ipairs(categories.AutoGhetto.rows) do
+    if row.template == "button" and row.data.buttonText == "Find a helper" then foundGhettoAction = true end
+    if row.template == "SabotonInfoTextTemplate" then description, descriptionIndex = row.data.text, index end
+    if row.data.setting and row.data.setting.key == "SABOTONESSENTIALS_AUTOGHETTO_HOSTING" then checkboxIndex = index end
+end
+assert(foundGhettoAction, "AutoGhetto search must be reachable in native settings")
+assert(description and descriptionIndex < checkboxIndex and description:find("automatically", 1, true)
+    and description:find("solo", 1, true) and description:find("outside instances", 1, true)
+    and description:find("out of combat", 1, true) and description:find("leader", 1, true)
+    and description:find("account-wide", 1, true) and description:find("stop offering", 1, true),
+    "native settings must explain the opt-in before the checkbox")
+local rendered = {}
+SabotonInfoTextMixin.Init({ InfoText = { SetText = function(_, value) rendered.text = value end } },
+    { GetData = function() return { text = description } end })
+assert(rendered.text == description, "native description template must render the supplied text")
+for key, schema in pairs(schemas) do
+    local rows = schema.root and rootCategory.rows or categories[schema.name].rows
+    for _, spec in ipairs(schema.options) do
+        if spec.description then
+            local descriptionRow
+            for index, row in ipairs(rows) do
+                if row.template == "SabotonOptionInfoTextTemplate" and row.data.text == spec.description then
+                    descriptionRow = index
+                end
+            end
+            if spec.hidden then
+                assert(not descriptionRow, "hidden options must not display descriptions")
+            else
+                assert(descriptionRow and rows[descriptionRow - 1].data.setting.key
+                    == "SABOTONESSENTIALS_" .. key:upper() .. "_" .. spec.key:upper(),
+                    "each option description must immediately follow its control")
+            end
+        end
+    end
+end
+local fightDescription
+for _, spec in ipairs(schemas.tankhelper.options) do
+    if spec.key == "fightWindow" then fightDescription = spec.description end
+end
+assert(fightDescription and fightDescription:find("enter combat", 1, true)
+    and fightDescription:find("Unlimited", 1, true) and fightDescription:find("Reloading mid-combat", 1, true),
+    "Miss Alerts must explain combat timing, unlimited, and reload behavior")
 assert(not categories["Minimap Button"] and not categories["Wowhead Creature Link"])
 assert(#rootCategory.rows == 2, "general settings belong on the root category")
 assert(controls.SABOTONESSENTIALS_PARTYCOOLDOWNS_ENABLED.data.setting.default == false)
@@ -122,7 +169,7 @@ assert(controls.SABOTONESSENTIALS_CHATTABS_HIDEBUTTONS.data.setting.default == f
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONT.data.setting.default == "default")
 assert(controls.SABOTONESSENTIALS_CHATTABS_CUSTOMFONTSIZE.data.setting.default == false)
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONTSIZE.data.setting.default == 12)
-assert(#categories["Chat Tabs"].rows == 6, "chat tab options belong on their own settings page")
+assert(#categories["Chat Tabs"].rows == 7, "chat tab options and their explanation belong on their own settings page")
 controls.SABOTONESSENTIALS_MINIMAP_SHOWBUTTON.data.setting.set(false)
 controls.SABOTONESSENTIALS_WOWHEAD_MENUENABLED.data.setting.set(true)
 controls.SABOTONESSENTIALS_CHATTABS_ENABLED.data.setting.set(true)
@@ -194,8 +241,8 @@ checkDependency("chattabs", "fontSize", "customFontSize")
 values.extraattack.enabled, values.extraattack.textEnabled = false, true
 assert(not control("extraattack", "comboTextFormat"):IsEnabled(), "master off must also disable nested controls")
 local spy = categories["Spy Enhancement"].rows
-assert(#spy == 5 and spy[5].data.buttonText == "Manage guild sync...",
-    "Spy uses one native section, three preferences, and one management launcher")
+assert(#spy == 6 and spy[6].data.buttonText == "Manage guild sync...",
+    "Spy uses one native section, three preferences, an explanation, and one management launcher")
 local textControl = { EditBox = { SetEnabled = function(self, enabled) self.enabled = enabled end } }
 function textControl:IsEnabled() return false end
 function textControl:DisplayEnabled(enabled) self.labelEnabled = enabled end

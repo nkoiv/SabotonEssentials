@@ -382,6 +382,7 @@ function GatheringTimer:GetOptionsSchema()
     local opts = {
         { type = "checkbox", key = "enabled", label = "Enable Gathering Timer", section = "General",
           tooltip = "Master switch for loot detection and the timer bars.",
+          description = "Timers estimate respawn after you loot a tracked node; they do not detect the actual respawn. Reopening the node restarts them.",
           default = false, get = function() return enabled end, set = function(v) enabled = v end },
         { type = "checkbox", key = "locked", label = "Lock frame position", section = "Appearance",
           tooltip = "Alt + left-drag visible bars out of combat even when locked. Uncheck for ordinary dragging and idle placeholders.",

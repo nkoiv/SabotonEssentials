@@ -310,6 +310,20 @@ local function createSchemaWindow(schema)
             panel:Refresh()
         end)
     end
+    if schema.description then
+        if schema.fallbackSections then y = 85 end
+        local description = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        description:SetPoint("TOPLEFT", 30, -y)
+        description:SetWidth(350)
+        description:SetHeight(88)
+        description:SetJustifyH("LEFT")
+        description:SetJustifyV("TOP")
+        description:SetText(schema.description)
+        y = y + 100
+        if schema.fallbackSections then
+            for section in pairs(sectionY) do sectionY[section] = sectionY[section] + 100 end
+        end
+    end
     for _, spec in ipairs(schema.options or {}) do specs[spec.key] = spec end
     for _, spec in ipairs(schema.options or {}) do
         if not spec.hidden then
@@ -371,7 +385,19 @@ local function createSchemaWindow(schema)
             end
             if control then
                 tooltip(control, spec.tooltip or spec.label)
-                controls[#controls + 1] = { control = control, label = label, spec = spec, section = section }
+                local description
+                if spec.description then
+                    description = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+                    description:SetPoint("TOPLEFT", 30, -y)
+                    description:SetWidth(350)
+                    description:SetHeight(58)
+                    description:SetJustifyH("LEFT")
+                    description:SetJustifyV("TOP")
+                    description:SetText(spec.description)
+                    y = y + 64
+                end
+                controls[#controls + 1] = { control = control, label = label, description = description,
+                    spec = spec, section = section }
             end
             if schema.fallbackSections then sectionY[section] = y end
         end
@@ -400,6 +426,7 @@ local function createSchemaWindow(schema)
                 local visible = entry.section == sections[sectionIndex]
                 control:SetShown(visible)
                 if entry.label then entry.label:SetShown(visible) end
+                if entry.description then entry.description:SetShown(visible) end
             end
             local master = spec.allowWhenDisabled or not schema.enabledKey or spec.key == schema.enabledKey or specs[schema.enabledKey].get()
             control:SetEnabled(master and (not spec.dependsOn or specs[spec.dependsOn].get()))
@@ -433,6 +460,7 @@ local function createFallbackPanel()
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     local launchers = (addon.modules.spyenhancement and 1 or 0) + (addon.modules.mobtimer and 1 or 0)
         + (addon.modules.tankhelper and 1 or 0) + (addon.modules.partycooldowns and 1 or 0)
+        + (addon.modules.autoghetto and 1 or 0)
     local anchorLaunchers = (addon.modules.extraattack and 1 or 0) + (addon.modules.tankhelper and 1 or 0)
     local general = {}
     for _, key in ipairs({ "chattabs", "minimap", "wowhead" }) do
@@ -535,6 +563,15 @@ local function createFallbackPanel()
         cooldowns:SetText("Party Cooldowns: options")
         cooldowns:SetScript("OnClick", function() Options:HandleCommand("partycooldowns") end)
     end
+    if addon.modules.autoghetto then
+        local ghetto = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        ghetto:SetSize(290, 24)
+        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
+            + (addon.modules.tankhelper and 32 or 0) + (addon.modules.partycooldowns and 32 or 0)
+        ghetto:SetPoint("BOTTOM", 0, 24 + offset)
+        ghetto:SetText("AutoGhetto: options")
+        ghetto:SetScript("OnClick", function() Options:HandleCommand("autoghetto") end)
+    end
     local anchorRow = 0
     for _, key in ipairs({ "extraattack", "tankhelper" }) do
         local module = addon.modules[key]
@@ -558,6 +595,15 @@ end
 -- vertical Settings list, since that API has no built-in free-text control of its own.
 -- Defined only where the Settings API exists; on Forever the template never loads either.
 if settingsAvailable then
+    SabotonInfoTextMixin = {}
+    function SabotonInfoTextMixin:Init(initializer)
+        self.InfoText:SetText(initializer:GetData().text)
+    end
+
+    function SabotonInfoTextMixin:NarrationGetName()
+        return self.InfoText:GetText()
+    end
+
     SabotonTextInputControlMixin = CreateFromMixins(SettingsControlMixin)
 
     function SabotonTextInputControlMixin:OnLoad()
@@ -614,6 +660,10 @@ local function buildModulePanel(rootCategory, moduleKey, schema)
     local subcategory = schema.root and rootCategory or Settings.RegisterVerticalLayoutSubcategory(rootCategory, schema.name or moduleKey)
     Options.moduleCategories = Options.moduleCategories or {}
     if not schema.root then Options.moduleCategories[moduleKey] = subcategory end
+    if schema.description then
+        Settings.RegisterInitializer(subcategory,
+            Settings.CreateElementInitializer("SabotonInfoTextTemplate", { name = schema.name, text = schema.description }))
+    end
     local specs, groups, order = {}, {}, {}
     for _, optionSpec in ipairs(schema.options or {}) do
         specs[optionSpec.key] = optionSpec
@@ -643,6 +693,11 @@ local function buildModulePanel(rootCategory, moduleKey, schema)
                         requireOption(schema.enabledKey)
                     end
                     if spec.dependsOn then requireOption(spec.dependsOn) end
+                end
+                if spec.description then
+                    Settings.RegisterInitializer(subcategory,
+                        Settings.CreateElementInitializer("SabotonOptionInfoTextTemplate",
+                            { name = spec.label, text = spec.description }))
                 end
             end
         end
@@ -695,9 +750,9 @@ function Options:HandleCommand(message)
         self:ToggleSpyDashboard()
         return
     end
-    if message == "partycooldowns" then
+    if message == "partycooldowns" or message == "autoghetto" then
         local module = addon.modules[message]
-        if not module then addon.Print("Party Cooldowns options are unavailable.") return end
+        if not module then addon.Print((message == "autoghetto" and "AutoGhetto" or "Party Cooldowns") .. " options are unavailable.") return end
         local category = self.moduleCategories and self.moduleCategories[message]
         if category then Settings.OpenToCategory(category:GetID()) return end
         self.moduleWindows = self.moduleWindows or {}

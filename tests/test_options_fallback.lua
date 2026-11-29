@@ -1,6 +1,7 @@
 UIParent = {}
 Settings = nil
 local frames = {}
+local fontStrings = {}
 local module
 local horizontal, vertical = 0, 0
 local movement, fade = 0.9, 0.5
@@ -10,11 +11,15 @@ local extraAnchorOpened, missAnchorOpened = false, false
 local minimapShown, wowheadEnabled, chatTabsEnabled, chatInputHidden, chatCustomSize = true, false, false, false, false
 local chatButtonsHidden = false
 local saves = 0
+local ghettoStarted = false
 
 function CreateFrame(kind, ...)
     local frame = { kind = kind, scripts = {} }
     function frame:SetSize(...) end
-    function frame:SetPoint(...) end
+    function frame:SetHeight(...) end
+    function frame:SetClampedToScreen(...) end
+    function frame:SetEnabled(...) end
+    function frame:SetPoint(...) self.point = { ... } end
     function frame:SetFrameStrata(...) end
     function frame:SetBackdrop(...) end
     function frame:SetText(value) self.text = value end
@@ -38,9 +43,14 @@ function CreateFrame(kind, ...)
         if self.scripts.OnValueChanged then self.scripts.OnValueChanged(self, value) end
     end
     function frame:CreateFontString(...)
-        local text = {}
-        function text:SetPoint(...) end
+        local text = { owner = frame }
+        function text:SetPoint(...) self.point = { ... } end
+        function text:SetWidth(value) self.width = value end
+        function text:SetHeight(value) self.height = value end
+        function text:SetJustifyH(value) self.justifyH = value end
+        function text:SetJustifyV(value) self.justifyV = value end
         function text:SetText(value) self.value = value frame.label = value end
+        fontStrings[#fontStrings + 1] = text
         return text
     end
     function frame:CreateTexture(...)
@@ -85,10 +95,16 @@ local addon = {
             end,
         },
     },
-    RegisterModule = function(_, value) module = value end,
     SaveSettings = function() saves = saves + 1 end,
     Print = function() end,
 }
+function addon.RegisterModule(key, value)
+    addon.modules[key] = value
+    if key == "options" then module = value end
+end
+addon.TimerBars = { MakeMovable = function() end }
+assert(loadfile("src/Modules/AutoGhetto.lua"))("SabotonEssentials", addon)
+addon.modules.autoghetto.Start = function() ghettoStarted = true end
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 module:OnEnable()
 module:HandleCommand()
@@ -146,4 +162,29 @@ assert(panel:IsShown() and sliders[1].value == -150 and sliders[2].value == 80)
 assert(sliders[3].value == 1.5 and sliders[4].value == 0.8)
 assert(not minimapCheck.checked and wowheadCheck.checked and not chatTabsCheck.checked and chatInputCheck.checked and sizeCheck.checked)
 assert(chatButtonsCheck.checked)
+local launcher
+for _, frame in ipairs(frames) do
+    if frame.text == "AutoGhetto: options" then launcher = frame end
+end
+assert(launcher, "fallback options must provide an AutoGhetto launcher")
+launcher.scripts.OnClick(launcher)
+local description
+for _, text in ipairs(fontStrings) do
+    if text.value == addon.modules.autoghetto:GetOptionsSchema().description then description = text end
+end
+assert(description and description.width == 350 and description.height == 88
+    and description.justifyH == "LEFT", "fallback options must show the helper explanation")
+local helperCheckbox
+for _, frame in ipairs(frames) do
+    if frame.kind == "CheckButton" and frame.label == "Offer to help with dungeon exits" then helperCheckbox = frame end
+end
+assert(helperCheckbox and description.point[3] - description.height > helperCheckbox.point[3],
+    "fallback explanation must not overlap the opt-in checkbox")
+local findHelper
+for _, frame in ipairs(frames) do
+    if frame.text == "Find a helper" then findHelper = frame end
+end
+assert(findHelper, "fallback AutoGhetto options must provide the search button")
+findHelper.scripts.OnClick(findHelper)
+assert(ghettoStarted, "fallback search button must invoke AutoGhetto")
 print("Fallback options tests passed")

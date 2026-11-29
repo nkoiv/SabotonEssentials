@@ -792,6 +792,7 @@ function SpyEnhancement:GetOptionsSchema()
                 section = "Guild sync",
                 label = "Share KoS reasons",
                 tooltip = "Off by default. Share player KoS preset reasons and custom Other text with guild peers, including for names they already have. Does not share guild reasons. Received text is labeled Guild; existing notes win, except our unchanged names-only placeholder. Changing this cancels pending work so old snapshots cannot leak reasons.",
+                description = "Shares player KoS reasons and custom Other text with guild peers. Guild reasons are not sent; existing real reasons are kept.",
                 default = false,
                 get = function() return options.shareKOSReasons end,
                 set = function(value)

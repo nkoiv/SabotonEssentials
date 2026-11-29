@@ -377,6 +377,7 @@ function TankHelper:GetOptionsSchema()
                 set = function(value) enabled = value pendingCast = nil end },
             { type = "slider", key = "fightWindow", section = "General", label = "Alert window (seconds)",
                 tooltip = "Only alert during this many seconds after entering combat. The maximum setting is unlimited.",
+                description = "Starts when you enter combat. Alerts stop after this time; the maximum is Unlimited. Reloading mid-combat does not start a new window.",
                 min = 1, max = UNLIMITED_WINDOW, step = 1, default = 20, formatValue = windowLabel,
                 get = function() return fightWindow end,
                 set = function(value) fightWindow = math.max(1, math.min(UNLIMITED_WINDOW, math.floor(value + 0.5))) end },

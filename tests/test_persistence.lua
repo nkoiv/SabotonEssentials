@@ -5,12 +5,13 @@ function IsAltKeyDown() return alt end
 local methods = {}
 local function noop() end
 methods.SetWordWrap = noop
-for _, name in ipairs({ "SetSize", "SetFrameStrata", "SetFrameLevel", "SetHighlightTexture", "SetTexture", "SetTexCoord", "RegisterForClicks", "RegisterForDrag", "SetMovable", "SetClampedToScreen", "EnableMouse", "SetAllPoints", "SetMinMaxValues", "SetValue", "SetStatusBarTexture", "SetOrientation", "SetColorTexture", "SetHeight", "SetWidth", "SetAlpha", "SetStatusBarColor", "SetText", "SetDrawLayer", "StartMoving", "StopMovingOrSizing", "SetJustifyH", "SetJustifyV", "SetHitRectInsets", "SetEnabled", "SetChecked" }) do
+for _, name in ipairs({ "SetSize", "SetFrameStrata", "SetFrameLevel", "SetHighlightTexture", "SetNormalTexture", "SetTexture", "SetTexCoord", "RegisterForClicks", "RegisterForDrag", "SetMovable", "SetClampedToScreen", "EnableMouse", "SetAllPoints", "SetMinMaxValues", "SetValue", "SetStatusBarTexture", "SetOrientation", "SetColorTexture", "SetHeight", "SetWidth", "SetAlpha", "SetStatusBarColor", "SetText", "SetDrawLayer", "StartMoving", "StopMovingOrSizing", "SetJustifyH", "SetJustifyV", "SetHitRectInsets", "SetEnabled", "SetChecked" }) do
     methods[name] = noop
 end
 function methods:SetPoint(point, relative, relativePoint, x, y) self.x, self.y = x or 0, y or 0 end
 function methods:ClearAllPoints() end
 function methods:GetCenter() return 500 + (self.x or 0), 400 + (self.y or 0) end
+function methods:GetWidth() return 1000 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetFrameLevel() return 1 end
 function methods:GetStatusBarTexture() return self end
@@ -419,4 +420,23 @@ GetBuildInfo = function() return "1.60.1", "69893", "", 16001 end
 session(nil)
 assert(said("settings persistence is not guaranteed"))
 GetBuildInfo = nil
+
+C_ChatInfo = { RegisterAddonMessagePrefix = function() return 0 end }
+addon = session(nil)
+assert(not control("AUTOGHETTO", "HOSTING").get(), "AutoGhetto hosting must default off")
+control("AUTOGHETTO", "HOSTING").set(true)
+saved = SabotonEssentialsDB
+assert(saved.modules.autoghetto.hosting == true, "AutoGhetto opt-in must be saved")
+addon = session(saved)
+assert(control("AUTOGHETTO", "HOSTING").get() and addon.modules.autoghetto.registered,
+    "AutoGhetto opt-in must restore and register messaging")
+addon.modules.autoghetto:LoadPersistentState({ position = { x = 125, y = -70 } })
+addon.SaveSettings()
+saved = SabotonEssentialsDB
+addon = session(saved)
+assert(addon.modules.autoghetto.frame.x == 125 and addon.modules.autoghetto.frame.y == -70,
+    "AutoGhetto button position must survive restore")
+addon = session({ version = 1, modules = { autoghetto = { hosting = "yes" } } })
+assert(not control("AUTOGHETTO", "HOSTING").get(), "invalid AutoGhetto opt-in must not enable hosting")
+C_ChatInfo = nil
 print("Persistence relog tests passed")

@@ -466,6 +466,7 @@ function ExtraAttack:GetOptionsSchema()
                 section = "General",
                 label = "Minimum extra attacks for sound and text",
                 tooltip = "Only show combo text and play sound when at least this many extra attacks land together within the short burst window.",
+                description = "Only bursts with this many extra attacks trigger sound or text. A burst ends after 0.15 seconds without another hit; the combo window is separate.",
                 min = 1,
                 max = 10,
                 step = 1,

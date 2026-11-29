@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## [0.10.0-beta.1] - 2026-11-29
+
+- Explain the AutoGhetto helper opt-in and its conditions in the options page.
+- Show short explanations for less obvious options, including the Miss Alerts combat window and Party Cooldowns sharing.
+
+## [0.10.0-beta] - 2026-11-29
+
+- Add experimental AutoGhetto helper opt-in, solo-dungeon exit handoff, and a draggable hearthstone button with search status.
 - Keep focused chat input fully visible while typing, even when the input was previously faded.
 
 ## [0.9.2-beta.2] - 2026-11-28

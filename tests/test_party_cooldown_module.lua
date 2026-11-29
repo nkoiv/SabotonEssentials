@@ -6,6 +6,7 @@ local units = {
     party1 = { guid = "Player-peer", name = "Leaf", second = "Green", class = "DRUID", level = 60 },
 }
 local known, cooldowns, messages, sends, tickers, frames = { [29166] = true, [20484] = true }, {}, {}, {}, {}, {}
+local fontStrings = {}
 local secretValue = setmetatable({}, { __index = function() error("secret field accessed") end })
 function issecretvalue(value) return value == secretValue end
 function issecrettable(value) return value == secretValue end
@@ -14,8 +15,8 @@ local methods = {}
 for _, name in ipairs({ "SetHeight", "SetWidth", "ClearAllPoints", "SetAllPoints", "SetFrameLevel",
     "SetMinMaxValues", "SetStatusBarTexture", "SetOrientation", "SetColorTexture", "SetDrawLayer",
     "SetMovable", "SetClampedToScreen", "RegisterForDrag", "StopMovingOrSizing", "SetFrameStrata",
-    "SetBackdrop", "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "SetJustifyH", "SetWordWrap" }) do methods[name] = noop end
-function methods:SetPoint(_, _, _, x, y) self.x, self.y = x, y end
+    "SetBackdrop", "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "SetJustifyH", "SetJustifyV", "SetWordWrap" }) do methods[name] = noop end
+function methods:SetPoint(...) self.point = { ... } local _, _, _, x, y = ... self.x, self.y = x, y end
 function methods:SetSize(w, h) self.width, self.height = w, h end
 function methods:GetCenter() return 500 + (self.x or 0), 400 + (self.y or 0) end
 function methods:GetFrameLevel() return 1 end
@@ -45,7 +46,9 @@ function methods:IsShown() return self.shown end
 function methods:StartMoving() self.moving = true end
 function methods:CreateTexture() return setmetatable({ scripts = {}, events = {} }, { __index = methods }) end
 function methods:CreateFontString()
-    return setmetatable({ scripts = {}, events = {}, fontOwner = self }, { __index = methods })
+    local font = setmetatable({ scripts = {}, events = {}, fontOwner = self }, { __index = methods })
+    fontStrings[#fontStrings + 1] = font
+    return font
 end
 function CreateFrame(kind, name, parent)
     local frame = setmetatable({ kind = kind, name = name, parent = parent, scripts = {}, events = {} }, { __index = methods })
@@ -389,6 +392,16 @@ assert(#sliders == 2 and sliders[1].enabled, "appearance controls must be availa
 local check = assert(checks["Show Party Cooldowns (beta)"])
 assert(checks["Share my cooldowns with group members"].enabled,
     "sharing config must stay usable while display is hidden")
+local sharingDescription
+for _, font in ipairs(fontStrings) do
+    if font.fontOwner == window and font.text and font.text:find("Sharing is on by default", 1, true) then
+        sharingDescription = font
+    end
+end
+assert(sharingDescription and sharingDescription.shown, "sharing explanation must be visible on General")
+assert(sharingDescription.point[3] == checks["Share my cooldowns with group members"].point[3] - 30
+    and checks["Include my character"].point[3] <= sharingDescription.point[3] - 58,
+    "sharing explanation must fit between its control and the next one")
 assert(checks["Rebirth (DRUID)"].enabled and checks["Shield Wall (WARRIOR)"].enabled,
     "ability visibility must be configurable while the display is hidden")
 local visibilityButton
@@ -418,6 +431,15 @@ end
 assert(nextSection and nextSection.enabled)
 nextSection.scripts.OnClick(nextSection)
 assert(rebirth.shown and not check.shown, "fallback options must separate utility from general controls")
+assert(not sharingDescription.shown, "option explanations must follow section paging")
+local previousSection
+for _, frame in ipairs(frames) do
+    if frame.parent == window and frame.kind == "Button" and frame.text == "<" then previousSection = frame end
+end
+assert(previousSection)
+previousSection.scripts.OnClick(previousSection)
+assert(sharingDescription.shown and check.shown, "returning to General must restore its explanation")
+nextSection.scripts.OnClick(nextSection)
 rebirth:SetChecked(false)
 rebirth.scripts.OnClick(rebirth)
 assert(not SabotonEssentialsDB.modules.partycooldowns.rebirth)

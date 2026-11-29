@@ -294,6 +294,7 @@ function ChatTabs:GetOptionsSchema()
                 key = "hideButtons",
                 label = "Hide chat buttons",
                 tooltip = "Hide the chat menu, channel, voice, quick join and scrolling controls. Scrolling controls remain visible while chat is scrolled away from the bottom.",
+                description = "Scrolling controls remain visible while you are scrolled up, so you can return to the latest messages.",
                 default = false,
                 get = function() return hideButtons end,
                 set = function(value)

@@ -258,6 +258,7 @@ function MobTimer:GetOptionsSchema()
         options = {
             { type = "checkbox", key = "detectionEnabled", label = "Enable automatic death detection", section = "Detection", default = true,
                 tooltip = "Start timers when UNIT_DIED matches a previously observed mob. Limited to readable nearby units.",
+                description = "The mob must have been observed and its death event must reach you. Missed deaths are possible; timers estimate respawn.",
                 get = function() return detectionEnabled end, set = function(v)
                     detectionEnabled = v
                     if not v then observed = {} else lastScan = -1 end

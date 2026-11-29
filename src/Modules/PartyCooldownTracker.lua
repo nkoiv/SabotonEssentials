@@ -504,6 +504,7 @@ function Module:GetOptionsSchema()
           allowWhenDisabled = true,
           default = true, get = function() return sharing end,
           set = function(v) Module:SetSharing(v) end,
+          description = "Sharing is on by default even when the tracker is hidden. Turning it off stops both sending and receiving cooldowns.",
           tooltip = "On by default, even with the tracker hidden. Uncheck to disable all cooldown sending and receiving. Combat/chat restrictions may delay updates." },
         { type = "checkbox", key = "showSelf", label = "Include my character", section = "General",
           default = true, get = function() return showSelf end, set = function(v) showSelf = v render(GetTime()) end },

@@ -919,6 +919,7 @@ function TankTarget:GetOptionsSchema()
                 type = "dropdown", key = "threatMode", label = "DPS threat percentage",
                 section = "Threat", dependsOn = "showThreat",
                 tooltip = "Scaled: 100% means you pull aggro. Raw: your threat relative to the current aggro holder. Tank lead always uses raw threat.",
+                description = "Scaled reaches 100% at the aggro threshold. Raw is relative to the aggro holder; tank lead always uses raw threat.",
                 default = "scaled",
                 choices = {
                     { value = "scaled", label = "Scaled (distance to pulling aggro)" },
