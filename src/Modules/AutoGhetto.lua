@@ -3,10 +3,10 @@ local _, addon = ...
 local AutoGhetto = {}
 local PREFIX = "SEGH1"
 local HOST_DESCRIPTION = "Help another player leave a dungeon: AutoGhetto can automatically accept their matching group invite. "
-    .. "You must be solo, outside instances, and out of combat. They promote you to leader and leave. "
+    .. "You must be solo and outside a dungeon; you may be in other instances or in combat. They promote you to leader and leave. "
     .. "This opt-in is saved account-wide; turn it off to stop offering."
 local SEARCH_TIMEOUT, RESERVE_TIMEOUT, JOIN_TIMEOUT = 75, 12, 20
-local MAX_RESULTS, SEND_INTERVAL = 40, 1.25
+local MAX_RESULTS, SEND_INTERVAL, FIRST_BURST = 40, 1.25, 8
 local hosting, guildOnly, ready = false, true, false
 local search, reservation, nextReply, lastSearch = nil, nil, 0, -math.huge
 local offers = {}
@@ -72,9 +72,9 @@ local function outOfCombat()
 end
 
 local function canHost()
-    if not ready or not hosting or not solo() or not outOfCombat() then return false end
-    local inside = instance()
-    return inside == false
+    local inside, kind = instance()
+    return ready and hosting and solo()
+        and (inside == false or (inside == true and type(kind) == "string" and kind ~= "party"))
 end
 
 local function canStart()
@@ -117,7 +117,7 @@ local function expireOffers(now)
     end
 end
 
-local function send(name, packet)
+local function send(name, packet, retryThrottle)
     if not C_ChatInfo or type(C_ChatInfo.SendAddonMessage) ~= "function" then
         addon.Print("AutoGhetto: addon messaging is unavailable.")
         return false
@@ -126,6 +126,12 @@ local function send(name, packet)
     if debugEnabled then
         trace("send " .. (packet:match("^[A-Z]+") or "?") .. " to " .. debugValue(name)
             .. ": call=" .. tostring(ok) .. ", result=" .. debugValue(result))
+    end
+    local results = Enum and Enum.SendAddonMessageResult or {}
+    if retryThrottle and ok and not secret(result)
+        and (result == (results.AddonMessageThrottle or 3) or result == (results.ChannelThrottle or 8)) then
+        trace("message throttled; retrying")
+        return false, true
     end
     if not ok or secret(result) or (result ~= 0 and result ~= true) then
         addon.Print("AutoGhetto: could not send an addon message; check chat restrictions.")
@@ -226,6 +232,7 @@ local function searchExpired(now)
         stop("player search did not return results.", "No results")
     elseif search.deadline and now >= search.deadline then
         local message = search.phase == "waiting" and "no opted-in helper answered this sample; try again."
+            or search.phase == "reserving" and search.reserveRetry and "the helper reservation was repeatedly throttled; try again."
             or search.phase == "promoting" and "the helper did not become leader; check your group and client restrictions."
             or "the helper did not join in time; check your group."
         stop(message,
@@ -351,7 +358,7 @@ local function whoResults()
     end
     if missingGuild then addon.Print("AutoGhetto: some Who results had no readable guild; those players were not contacted.") end
     trace("Who candidates=" .. #search.candidates)
-    search.phase = "probing"
+    search.phase, search.firstBurst = "probing", true
     if #search.candidates == 0 then
         stop(search.guild and "no guild members found in this Who sample; try again later."
             or "no players found in this Who sample; try again later.", "No players")
@@ -392,7 +399,9 @@ local function receive(packet, sender)
     elseif kind == "OFFER" and search and (search.phase == "probing" or search.phase == "waiting") and token == search.token
         and search.sent[key] and canStart() then
         search.phase, search.peer, search.peerKey, search.deadline = "reserving", sender, key, now + RESERVE_TIMEOUT
-        if not send(sender, "RESERVE|" .. token) then stop() end
+        local sent, throttled = send(sender, "RESERVE|" .. token, true)
+        if throttled then search.reserveRetry = now + SEND_INTERVAL
+        elseif not sent then stop() end
     elseif kind == "READY" and search and search.phase == "reserving" and token == search.token
         and key == search.peerKey and now < search.deadline then
         if not canStart() then stop("your situation changed before inviting the helper.") return end
@@ -520,6 +529,13 @@ local function tick()
     if not search then return end
     if searchExpired(now) then return end
     if not searchGuildValid() then return end
+    if search.phase == "reserving" and search.reserveRetry and now >= search.reserveRetry then
+        if not canStart() then stop("search cancelled because your situation changed.") return end
+        local sent, throttled = send(search.peer, "RESERVE|" .. search.token, true)
+        if throttled then search.reserveRetry = now + SEND_INTERVAL
+        elseif sent then search.reserveRetry = nil
+        else stop() return end
+    end
     if (search.phase == "joining" or search.phase == "promoting")
         and now >= (search.nextRosterCheck or 0) then
         search.nextRosterCheck = now + 0.25
@@ -529,15 +545,22 @@ local function tick()
     if search.phase == "probing" then
         if not canStart() then stop("search cancelled because your situation changed.") return end
         if now >= search.nextSend then
-            local candidate = table.remove(search.candidates, 1)
-            if candidate then
+            local limit = search.firstBurst and FIRST_BURST or 1
+            search.firstBurst = false
+            search.nextSend = now + SEND_INTERVAL
+            for _ = 1, limit do
+                local candidate = search.candidates[1]
+                if not candidate then break end
                 search.sent[candidate.key] = true
-                search.nextSend = now + SEND_INTERVAL
-                if #search.candidates == 0 then
-                    search.phase, search.deadline = "waiting", now + 8
+                local sent, throttled = send(candidate.name, "ASK|" .. search.token, true)
+                if not sent then
+                    search.sent[candidate.key] = nil
+                    if not throttled then stop() return end
+                    break
                 end
-                if not send(candidate.name, "ASK|" .. search.token) then stop() end
-            else
+                table.remove(search.candidates, 1)
+            end
+            if #search.candidates == 0 then
                 search.phase, search.deadline = "waiting", now + 8
             end
         end

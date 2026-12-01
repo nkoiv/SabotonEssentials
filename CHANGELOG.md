@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- Add reload-based switches for every feature module, retaining settings while disabled. Each module page has a compact master switch; the Modules overview covers all modules. Chat Tabs stops polling immediately when switched off and safely handles secret input focus.
+- Require AutoGhetto helpers to be outside dungeons; solo helpers may still help from other instance types or while in combat.
+
+## [0.10.4-beta] - 2026-11-30
+
+- Add nameplate threat anchor choices and an optional movable, lockable current-target threat display.
+
+## [0.10.3-beta.1] - 2026-11-30
+
+- Speed up AutoGhetto discovery with a paced initial burst and retries for throttled probes and reservations.
+
+## [0.10.3-beta] - 2026-11-29
+
+- Allow solo opted-in AutoGhetto helpers to respond from instances or while in combat; client invite restrictions still apply.
+
 ## [0.10.2] - 2026-11-29
 
 - Add the Lava Swim timer, toggle, and in-game macro instructions. The user reports a successful Forever lava-jumping test; other conditions remain unverified.

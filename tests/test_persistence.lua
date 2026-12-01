@@ -107,6 +107,38 @@ local function said(fragment)
     return false
 end
 
+NUM_CHAT_WINDOWS = 1
+ChatFrame1EditBox = {
+    SetAlpha = function() error("disabled chat tabs touched edit box alpha") end,
+    GetAlpha = function() error("disabled chat tabs read edit box alpha") end,
+    HasFocus = function() error("disabled chat tabs queried focus") end,
+    HookScript = function() error("disabled chat tabs installed focus hooks") end,
+}
+local disabledAddon = session({ version = 1, modules = {
+    chattabs = { enabled = true, hideInput = true, font = "arial" },
+}, disabledModules = { chattabs = true, spyenhancement = true },
+    spyenhancement = { syncState = { lastSyncTime = 123 } } })
+for _, frame in ipairs(frames) do
+    if frame.scripts.OnUpdate then frame.scripts.OnUpdate(frame, 0.1) end
+end
+assert(not disabledAddon.IsModuleActive("chattabs")
+    and not controls.SABOTONESSENTIALS_CHATTABS_ENABLED,
+    "disabled chat tabs neither initialize nor expose active settings")
+local switch = control("MODULES", "CHATTABS")
+assert(not switch.get(), "the module switch reflects the saved disabled state")
+switch.set(true)
+assert(SabotonEssentialsDB.modules.chattabs.enabled and SabotonEssentialsDB.modules.chattabs.hideInput
+    and SabotonEssentialsDB.modules.chattabs.font == "arial",
+    "re-enabling preserves preferences while waiting for reload")
+assert(SabotonEssentialsDB.spyenhancement.syncState.lastSyncTime == 123,
+    "legacy Spy settings remain available for migration while the module is disabled")
+ChatFrame1EditBox = nil
+local reenabled = session(SabotonEssentialsDB)
+assert(reenabled.IsModuleActive("chattabs") and control("CHATTABS", "ENABLED").get()
+    and control("CHATTABS", "HIDEINPUT").get() and control("CHATTABS", "FONT").get() == "arial",
+    "chat tab preferences return when the module is re-enabled")
+NUM_CHAT_WINDOWS = nil
+
 ChatFrame1 = {
     size = 12,
     writes = 0,
@@ -198,6 +230,13 @@ control("TANKTARGET", "THREATHIGH").set(95)
 control("TANKTARGET", "TANKTHREATLOW").set(200)
 control("TANKTARGET", "TANKTHREATHIGH").set(250)
 control("TANKTARGET", "THREATMODE").set("raw")
+control("TANKTARGET", "THREATANCHOR").set("TOPRIGHT")
+control("TANKTARGET", "MOVABLETHREAT").set(true)
+control("TANKTARGET", "THREATLOCKED").set(false)
+local threatFrame = addon.modules.tanktarget.threatFrame
+threatFrame.scripts.OnDragStart(threatFrame)
+threatFrame.x, threatFrame.y = 175, -110
+threatFrame.scripts.OnDragStop(threatFrame)
 assert(control("TANKTARGET", "INFERGROUPTANK").get(), "group tank guessing defaults on")
 slash("tanktarget guess")
 assert(not control("TANKTARGET", "ALLTHREAT").get(), "all-nameplate threat defaults off")
@@ -306,6 +345,10 @@ assert(control("TANKTARGET", "THREATHIGH").get() == 95)
 assert(control("TANKTARGET", "TANKTHREATLOW").get() == 200)
 assert(control("TANKTARGET", "TANKTHREATHIGH").get() == 250)
 assert(control("TANKTARGET", "THREATMODE").get() == "raw")
+assert(control("TANKTARGET", "THREATANCHOR").get() == "TOPRIGHT")
+assert(control("TANKTARGET", "MOVABLETHREAT").get() and not control("TANKTARGET", "THREATLOCKED").get())
+assert(addon.modules.tanktarget.threatFrame.x == 175 and addon.modules.tanktarget.threatFrame.y == -110,
+    "movable threat position survives reload")
 assert(not control("TANKTARGET", "INFERGROUPTANK").get(), "disabled tank guessing survives reload")
 assert(control("TANKTARGET", "ALLTHREAT").get(), "all-nameplate threat survives reload")
 assert(control("TANKTARGET", "HOSTILEONLY").get(), "hostile-only survives reload")
@@ -385,6 +428,17 @@ button.scripts.OnClick(button, "RightButton")
 assert(menu["Unlock bar movement"], "mixed state offers unlock")
 menu["Unlock bar movement"]()
 assert(not control("GATHER", "LOCKED").get() and not control("MOBTIMER", "LOCKED").get())
+addon = session({ disabledModules = { gather = true } })
+button = addon.modules.minimap.button
+button.scripts.OnClick(button, "RightButton")
+assert(menu["Unlock bar movement"] and menu["Add current target to mob timer"])
+menu["Unlock bar movement"]()
+assert(not control("MOBTIMER", "LOCKED").get(), "the minimap menu operates on the remaining active timer")
+addon = session({ disabledModules = { gather = true, mobtimer = true } })
+button = addon.modules.minimap.button
+button.scripts.OnClick(button, "RightButton")
+assert(not menu["Unlock bar movement"] and not menu["Add current target to mob timer"],
+    "the minimap menu does not invoke disabled timer modules")
 MenuUtil = nil
 button.scripts.OnClick(button, "RightButton")
 assert(said("Minimap menu unavailable"))

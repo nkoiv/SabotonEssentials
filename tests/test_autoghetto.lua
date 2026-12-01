@@ -284,21 +284,93 @@ assert(guest.module.status.text == "Searching")
 guest.module.button.scripts.OnClick()
 assert(guest.module.status.text == "Cancelled")
 
--- A full Who sample is probed at the existing rate and terminates eight
--- seconds after the final probe when no helper responds.
+-- The first eight candidates are contacted together; subsequent probes are
+-- paced, and the response window starts after the final successful probe.
 setup()
 guest = client("Guest", true)
 for i = 1, 40 do guest.who[i] = "Other" .. i end
 current = guest
 guest.module.button.scripts.OnClick()
 event(guest, "WHO_LIST_UPDATE")
-for i = 1, 40 do tick(guest, i == 1 and 0 or 1.25) end
+tick(guest)
+assert(#guest.sent == 8)
+tick(guest, 1.24)
+assert(#guest.sent == 8)
+for i = 1, 32 do tick(guest, i == 1 and 0.01 or 1.25) end
 assert(#guest.sent == 40 and guest.module.status.text == "Searching")
 tick(guest, 1.25)
 tick(guest, 6.74)
 assert(guest.module.status.text == "Searching")
 tick(guest, 0.01)
 assert(guest.module.status.text == "No helper" and #guest.sent == 40)
+
+-- A helper at the end of the initial burst is reached without waiting for
+-- the seven earlier, nonresponding players.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Other1", "Other2", "Other3", "Other4", "Other5", "Other6", "Other7", "Helper" })
+assert(#guest.invites == 1 and guest.invites[1] == "Helper")
+assert(#guest.sent == 9 and now == 100)
+
+-- A throttled probe stays queued and cannot authorize an unsolicited offer.
+setup()
+guest = client("Guest", true)
+guest.who = { "Other", "Helper" }
+local originalSend = C_ChatInfo.SendAddonMessage
+local throttled = false
+C_ChatInfo.SendAddonMessage = function(prefix, packet, channel, target)
+    if target == "Helper" and not throttled then throttled = true return 3 end
+    return originalSend(prefix, packet, channel, target)
+end
+current = guest
+guest.module:Start()
+event(guest, "WHO_LIST_UPDATE")
+tick(guest)
+local probeToken = assert(guest.sent[1].packet:match("^ASK|(%d+)$"))
+event(guest, "CHAT_MSG_ADDON", "SEGH1", "OFFER|" .. probeToken, "WHISPER", "Helper")
+assert(#guest.sent == 1 and #guest.invites == 0)
+tick(guest, 1.25)
+C_ChatInfo.SendAddonMessage = originalSend
+assert(#guest.sent == 2 and guest.sent[2].target == "Helper")
+
+-- A throttle after an offer delays the reservation rather than abandoning
+-- the selected helper; the existing handshake still completes.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+local reserveAttempts = 0
+originalSend = C_ChatInfo.SendAddonMessage
+C_ChatInfo.SendAddonMessage = function(prefix, packet, channel, target)
+    if packet:match("^RESERVE|") then
+        reserveAttempts = reserveAttempts + 1
+        if reserveAttempts == 1 then return 3 end
+    end
+    return originalSend(prefix, packet, channel, target)
+end
+start(guest, { "Helper" })
+assert(reserveAttempts == 1 and #guest.invites == 0)
+tick(guest, 1.25)
+deliver()
+C_ChatInfo.SendAddonMessage = originalSend
+assert(reserveAttempts == 2 and #guest.invites == 1)
+
+-- A reservation that remains throttled stops at its deadline without an
+-- invite, and reports the cause rather than claiming the helper failed to join.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+originalSend = C_ChatInfo.SendAddonMessage
+C_ChatInfo.SendAddonMessage = function(prefix, packet, channel, target)
+    if packet:match("^RESERVE|") then return 8 end
+    return originalSend(prefix, packet, channel, target)
+end
+start(guest, { "Helper" })
+tick(guest, 11.99)
+tick(guest, 0.01)
+C_ChatInfo.SendAddonMessage = originalSend
+assert(#guest.invites == 0 and guest.module.status.text == "Timed out")
+assert(hasMessage(guest, "reservation was repeatedly throttled"))
 
 -- A stalled search is bounded by the overall 75-second deadline.
 setup()
@@ -511,18 +583,35 @@ event(guest, "CHAT_MSG_ADDON", "SEGH1", "OFFER|" .. token, "WHISPER", "Stranger"
 event(guest, "CHAT_MSG_ADDON", "SEGH1", "READY|" .. token, "WHISPER", "Stranger")
 assert(#guest.invites == 0 and #guest.sent == 1)
 
--- No opt-in, group membership, combat, or an instance prevents hosting.
-for _, condition in ipairs({ "disabled", "group", "combat", "instance" }) do
+-- No opt-in or group membership prevents hosting.
+for _, condition in ipairs({ "disabled", "group" }) do
     setup()
     guest, helper = client("Guest", true), client("Helper", false)
     if condition ~= "disabled" then host(helper, true) end
     if condition == "group" then helper.group = true end
-    if condition == "combat" then helper.combat = true end
-    if condition == "instance" then helper.inside, helper.kind = true, "party" end
     start(guest, { "Helper" })
     assert(#helper.sent == 0 and #guest.invites == 0, condition)
     event(helper, "PARTY_INVITE_REQUEST", "Guest")
     assert(helper.accepted == 0, condition)
+end
+
+-- A solo helper can assist from another instance type or in combat, but the requester
+-- must still observe the helper as leader before leaving.
+for _, condition in ipairs({ "outside", "raid", "combat" }) do
+    setup()
+    guest, helper = client("Guest", true), client("Helper", condition == "raid")
+    if condition == "raid" then helper.kind = "raid" end
+    helper.combat = condition == "combat"
+    host(helper, true)
+    start(guest, { "Helper" })
+    assert(#guest.invites == 1, condition .. ": helper should offer")
+    event(helper, "PARTY_INVITE_REQUEST", "Guest")
+    assert(helper.accepted == 1, condition .. ": helper should accept")
+    group(guest, "Helper", "player")
+    assert(guest.promotions == 1 and guest.leaves == 0, condition .. ": wait for leadership")
+    guest.leader = "peer"
+    event(guest, "PARTY_LEADER_CHANGED")
+    assert(guest.leaves == 1, condition .. ": leave only after the handoff")
 end
 
 -- An unsolicited or expired reservation cannot authorize auto-accepting.
@@ -561,21 +650,40 @@ event(helper, "PARTY_INVITE_REQUEST", "Guest")
 assert(helper.accepted == 0)
 
 -- Opting out or changing circumstances after an offer revokes it.
-for _, condition in ipairs({ "off", "group", "instance", "combat" }) do
+for _, condition in ipairs({ "off", "group" }) do
     setup()
     guest, helper = client("Guest", true), client("Helper", false)
     host(helper, true)
     event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
     if condition == "off" then host(helper, false)
-    elseif condition == "group" then helper.group = true
-    elseif condition == "instance" then helper.inside = true
-    else helper.combat = true end
+    elseif condition == "group" then helper.group = true end
     tick(helper)
     helper.group, helper.inside, helper.combat = false, false, false
     event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
     event(helper, "PARTY_INVITE_REQUEST", "Guest")
     assert(helper.accepted == 0, condition)
 end
+
+-- A helper in a dungeon cannot offer or keep an offer after entering one.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+assert(#helper.sent == 1, "an outdoor helper should offer")
+helper.inside, helper.kind = true, "party"
+event(helper, "ZONE_CHANGED_NEW_AREA")
+tick(helper)
+event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
+event(helper, "PARTY_INVITE_REQUEST", "Guest")
+assert(#helper.sent == 1 and helper.accepted == 0,
+    "entering a dungeon must revoke the offer and prevent invite acceptance")
+
+-- A request received while already in a dungeon must not produce an offer.
+setup()
+guest, helper = client("Guest", true), client("Helper", true)
+host(helper, true)
+event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+assert(#helper.sent == 0, "a solo helper in a dungeon must not offer")
 
 -- Never promote or leave an unrelated or larger group.
 for _, condition in ipairs({ "wrong-peer", "extra-member", "raid", "combat", "outside" }) do

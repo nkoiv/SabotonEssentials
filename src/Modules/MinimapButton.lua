@@ -17,14 +17,17 @@ local function openMenu(button)
     end
     MenuUtil.CreateContextMenu(button, function(_, root)
         root:CreateTitle("Saboton Essentials")
-        local gather, mob = addon.modules.gather, addon.modules.mobtimer
-        local allUnlocked = not gather:IsLocked() and not mob:IsLocked()
-        root:CreateButton(allUnlocked and "Lock bar movement" or "Unlock bar movement", function()
-            gather:SetLocked(allUnlocked)
-            mob:SetLocked(allUnlocked)
-            if addon.SaveSettings then addon.SaveSettings() end
-        end)
-        root:CreateButton("Add current target to mob timer", function() mob:AddCurrentTarget() end)
+        local gather = (not addon.IsModuleActive or addon.IsModuleActive("gather")) and addon.modules.gather
+        local mob = (not addon.IsModuleActive or addon.IsModuleActive("mobtimer")) and addon.modules.mobtimer
+        if gather or mob then
+            local allUnlocked = (not gather or not gather:IsLocked()) and (not mob or not mob:IsLocked())
+            root:CreateButton(allUnlocked and "Lock bar movement" or "Unlock bar movement", function()
+                if gather then gather:SetLocked(allUnlocked) end
+                if mob then mob:SetLocked(allUnlocked) end
+                if addon.SaveSettings then addon.SaveSettings() end
+            end)
+        end
+        if mob then root:CreateButton("Add current target to mob timer", function() mob:AddCurrentTarget() end) end
     end)
 end
 

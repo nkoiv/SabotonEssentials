@@ -17,6 +17,7 @@ function CreateFrame(kind, ...)
     local frame = { kind = kind, scripts = {} }
     function frame:SetSize(...) end
     function frame:SetHeight(...) end
+    function frame:SetHitRectInsets(...) end
     function frame:SetClampedToScreen(...) end
     function frame:SetEnabled(...) end
     function frame:SetPoint(...) self.point = { ... } end
@@ -66,11 +67,11 @@ end
 
 local addon = {
     modules = {
-        chattabs = { GetOptionsSchema = function() return { options = {
-            { type = "checkbox", label = "Hide chat tabs until hovered", get = function() return chatTabsEnabled end, set = function(v) chatTabsEnabled = v end },
-            { type = "checkbox", label = "Hide chat input box until typing", get = function() return chatInputHidden end, set = function(v) chatInputHidden = v end },
-            { type = "checkbox", label = "Hide chat buttons", get = function() return chatButtonsHidden end, set = function(v) chatButtonsHidden = v end },
-            { type = "checkbox", label = "Use custom chat message font size", get = function() return chatCustomSize end, set = function(v) chatCustomSize = v end },
+        chattabs = { GetOptionsSchema = function() return { name = "Chat Tabs", options = {
+            { type = "checkbox", key = "enabled", label = "Hide chat tabs until hovered", get = function() return chatTabsEnabled end, set = function(v) chatTabsEnabled = v end },
+            { type = "checkbox", key = "hideInput", label = "Hide chat input box until typing", get = function() return chatInputHidden end, set = function(v) chatInputHidden = v end },
+            { type = "checkbox", key = "hideButtons", label = "Hide chat buttons", get = function() return chatButtonsHidden end, set = function(v) chatButtonsHidden = v end },
+            { type = "checkbox", key = "customFontSize", label = "Use custom chat message font size", get = function() return chatCustomSize end, set = function(v) chatCustomSize = v end },
         } } end },
         minimap = { GetOptionsSchema = function() return { options = {
             { type = "checkbox", label = "Show minimap button", get = function() return minimapShown end, set = function(v) minimapShown = v end },
@@ -102,6 +103,10 @@ function addon.RegisterModule(key, value)
     addon.modules[key] = value
     if key == "options" then module = value end
 end
+local disabledModules, inactiveModules = {}, {}
+function addon.IsModuleActive(key) return not inactiveModules[key] end
+function addon.IsModuleEnabled(key) return not disabledModules[key] end
+function addon.SetModuleEnabled(key, value) disabledModules[key] = not value or nil end
 addon.TimerBars = { MakeMovable = function() end }
 assert(loadfile("src/Modules/AutoGhetto.lua"))("SabotonEssentials", addon)
 addon.modules.autoghetto.Start = function() ghettoStarted = true end
@@ -163,6 +168,45 @@ assert(panel:IsShown() and sliders[1].value == -150 and sliders[2].value == 80)
 assert(sliders[3].value == 1.5 and sliders[4].value == 0.8)
 assert(not minimapCheck.checked and wowheadCheck.checked and not chatTabsCheck.checked and chatInputCheck.checked and sizeCheck.checked)
 assert(chatButtonsCheck.checked)
+local modulesLauncher, modulesLaunchers
+modulesLaunchers = 0
+for _, frame in ipairs(frames) do
+    if frame.text == "Enable or disable modules" then
+        modulesLauncher = frame
+        modulesLaunchers = modulesLaunchers + 1
+    end
+end
+assert(modulesLauncher and modulesLaunchers == 1, "fallback options must provide one module-switch launcher")
+modulesLauncher.scripts.OnClick(modulesLauncher)
+local chatModuleCheck
+for _, frame in ipairs(frames) do
+    if frame.kind == "CheckButton" and frame.label == "Enable Chat Tabs module (reload required)" then chatModuleCheck = frame end
+end
+assert(chatModuleCheck and chatModuleCheck.checked, "fallback module switches show their reload requirement in the same row")
+chatModuleCheck:SetChecked(false)
+chatModuleCheck.scripts.OnClick(chatModuleCheck)
+assert(disabledModules.chattabs and not disabledModules.minimap,
+    "the fallback switch changes only the selected module")
+local chatLauncher
+for _, frame in ipairs(frames) do if frame.text == "Chat Tabs: options" then chatLauncher = frame end end
+assert(chatLauncher, "fallback options must link to the Chat Tabs page")
+chatLauncher.scripts.OnClick(chatLauncher)
+local chatPage = module.moduleWindows.chattabs
+local pageSwitch
+for _, frame in ipairs(frames) do
+    if frame.kind == "CheckButton" and frame.label == "Enable Chat Tabs module (reload required)"
+        and frame.point and frame.point[3] == -55 then pageSwitch = frame end
+end
+assert(pageSwitch and not pageSwitch.checked and chatPage:IsShown(), "module switch appears at the top of the fallback page")
+pageSwitch:SetChecked(true)
+pageSwitch.scripts.OnClick(pageSwitch)
+assert(not disabledModules.chattabs, "the page switch uses the same module state")
+inactiveModules.chattabs, disabledModules.chattabs = true, true
+module.moduleWindows.chattabs = nil
+module:HandleCommand("chattabs")
+assert(module.moduleWindows.chattabs:IsShown(), "disabled module page remains accessible")
+assert(not inactiveModules.chattabs or disabledModules.chattabs, "the disabled module stays stopped until reload")
+inactiveModules.chattabs = nil
 local launcher
 for _, frame in ipairs(frames) do
     if frame.text == "AutoGhetto: options" then launcher = frame end

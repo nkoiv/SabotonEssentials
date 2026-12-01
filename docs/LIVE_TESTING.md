@@ -30,6 +30,15 @@ defaults, commands, limitations and the full release procedure.
       relog as a confirmed addon regression without checking that limitation.
 - [ ] For changed movable windows or anchors, check ordinary unlocked dragging,
       Alt-drag while locked, and the out-of-combat restriction.
+- [ ] In native and fallback Options, check that each module page's master
+      switch and reload reminder fit on one row above its divider and feature
+      settings. Check the Modules overview, and that disabled pages still offer
+      re-enabling. Disable Chat Tabs with another chat addon active, verify
+      polling stops immediately and after reload, then re-enable and reload to
+      confirm its previous settings return. Check secret-focus warnings.
+- [ ] Disable another module and the minimap button, reload, and verify neither
+      initializes; use `/saboton options modules` to re-enable them. Check the
+      minimap timer menu with either timer module disabled.
 
 ## Party Cooldowns
 
@@ -84,6 +93,10 @@ checks below to investigate that failure and other scenarios.
 - [ ] Start from the settings button and confirm Who results, addon whisper
       delivery, matching invite auto-acceptance, leadership transfer, group
       departure, and the actual destination. Record failures or blocked actions.
+- [ ] With several non-hosts ahead of an opted-in helper in Who results, record
+      Who latency and time to the invite. Check the first eight probes, later
+      pacing, and any throttle retries in debug output, including repeated
+      searches and another addon sending messages. Confirm the full handoff.
 - [ ] Confirm the accepted invite popup closes after the helper joins, while
       unrelated or manually accepted invitations are left alone.
 - [ ] Confirm a background Who search does not open the Who window, and that
@@ -98,8 +111,12 @@ checks below to investigate that failure and other scenarios.
       reload and verify its saved position; check combat blocks dragging.
 - [ ] Start and cancel from the button. With no helper responding, check the
       status changes from Searching to No helper and that a retry is possible.
-- [ ] Confirm an opted-out, grouped, in-combat, or instanced helper does not
-      respond or accept. Confirm unrelated and expired invites are not accepted.
+- [ ] Confirm an opted-out or grouped helper does not respond or accept.
+      Test a solo, opted-in helper in an instance and in combat, including
+      transitioning into either state after offering. Record whether the
+      client allows invite acceptance and whether leadership is handed over
+      before the requester leaves. Confirm unrelated and expired invites are
+      not accepted.
 - [ ] Change or cancel the request during each phase, add an unrelated party
       member, and test combat and zone changes. Check that the addon does not
       promote or leave an unexpected group; a sent invite may still be accepted.
@@ -120,6 +137,10 @@ checks below to investigate that failure and other scenarios.
       information should not be guessed.
 - [ ] Check anchoring with the relevant nameplate addon, when present, as well
       as default nameplates. Record missing or misplaced bars and errors.
+- [ ] Try each threat anchor, including secret threat/lead selection, on default
+      and addon nameplates. Enable the separate current-target display; drag
+      its idle preview, lock it, reload, and check its saved position and
+      threat, hostility and dead-target filtering with and without nameplates.
 
 ## Mob and gathering timers
 

@@ -14,6 +14,38 @@ end
 
 local persistenceReady = false
 local applyingSettings = false
+local disabledModules = {}
+local activeModules = {}
+local savedModules = {}
+local initialized = false
+
+local function isActive(name)
+    return not initialized or activeModules[name] == true
+end
+
+function addon.IsModuleActive(name)
+    return isActive(name)
+end
+
+function addon.IsModuleEnabled(name)
+    return disabledModules[name] ~= true
+end
+
+function addon.SetModuleEnabled(name, enabled)
+    if name == "options" or not addon.modules[name] or type(enabled) ~= "boolean" then
+        addon.Print("Unknown module or invalid module setting: " .. tostring(name))
+        return false
+    end
+    disabledModules[name] = not enabled or nil
+    addon.SaveSettings()
+    if not enabled and name == "chattabs" and activeModules[name] then
+        addon.modules[name]:OnDisable()
+        activeModules[name] = nil
+    end
+    addon.Print(name .. " module " .. (enabled and "enabled" or "disabled")
+        .. "; reload the UI for the change to fully take effect.")
+    return true
+end
 
 local function snapshotModule(module)
     local values
@@ -52,10 +84,23 @@ end
 
 function addon.SaveSettings()
     if not persistenceReady or applyingSettings then return end
-    local data = { version = 1, modules = {} }
-    for name, module in pairs(addon.modules) do
-        data.modules[name] = snapshotModule(module)
+    local data = { version = 1, modules = {}, disabledModules = {} }
+    for name, value in pairs(disabledModules) do
+        if value == true then data.disabledModules[name] = true end
     end
+    if not isActive("spyenhancement") and type(SabotonEssentialsDB) == "table"
+        and type(SabotonEssentialsDB.spyenhancement) == "table" then
+        data.spyenhancement = SabotonEssentialsDB.spyenhancement
+    end
+    for name, values in pairs(savedModules) do
+        if addon.modules[name] and not isActive(name) then data.modules[name] = values end
+    end
+    for name, module in pairs(addon.modules) do
+        if name == "options" or isActive(name) then
+            data.modules[name] = snapshotModule(module)
+        end
+    end
+    savedModules = data.modules
     SabotonEssentialsDB = data
 end
 
@@ -63,9 +108,10 @@ function addon.ApplySettings(data)
     data = type(data) == "table" and data or {}
     applyingSettings = true
     local modules = type(data.modules) == "table" and data.modules or {}
+    savedModules = modules
     for name, module in pairs(addon.modules) do
         local values = modules[name]
-        if type(values) == "table" then
+        if isActive(name) and type(values) == "table" then
             restoreModule(module, values)
         end
     end
@@ -73,7 +119,7 @@ function addon.ApplySettings(data)
     persistenceReady = true
     for name, module in pairs(addon.modules) do
         local values = modules[name]
-        if module.FinishRestore then
+        if isActive(name) and module.FinishRestore then
             module:FinishRestore(type(values) == "table" and values.state or nil)
         end
     end
@@ -81,6 +127,7 @@ end
 
 local function printHelp()
     addon.Print("Commands: /saboton <module> <command>")
+    addon.Print("  modules [<module> on|off|status]")
     for name in pairs(addon.modules) do
         addon.Print("  " .. (name == "tankhelper" and "missalerts" or name))
     end
@@ -95,13 +142,32 @@ local function dispatch(message)
         return
     end
 
-    local module = addon.modules[moduleName == "missalerts" and "tankhelper" or moduleName]
+    if moduleName == "modules" then
+        local name, action = rest:lower():match("^(%S+)%s+(%S+)%s*$")
+        name = name == "missalerts" and "tankhelper" or name
+        if name and addon.modules[name] and name ~= "options" and action == "status" then
+            addon.Print(name .. " module is " .. (addon.IsModuleEnabled(name) and "enabled" or "disabled")
+                .. " for the next reload; currently " .. (addon.IsModuleActive(name) and "active." or "inactive."))
+        elseif name and (action == "on" or action == "off") then
+            addon.SetModuleEnabled(name, action == "on")
+        else
+            addon.Print("Usage: /saboton modules <module> <on|off|status>; /saboton options modules opens switches.")
+        end
+        return
+    end
+
+    moduleName = moduleName == "missalerts" and "tankhelper" or moduleName
+    local module = addon.modules[moduleName]
     if not module then
         addon.Print("Unknown module: " .. moduleName)
         printHelp()
         return
     end
 
+    if moduleName ~= "options" and not activeModules[moduleName] then
+        addon.Print(moduleName .. " module is inactive; enable it with /saboton modules " .. moduleName .. " on and reload.")
+        return
+    end
     module:HandleCommand(rest)
     addon.SaveSettings()
 end
@@ -116,9 +182,24 @@ initFrame:SetScript("OnEvent", function(_, _, loadedAddonName)
         return
     end
 
+    local data = type(SabotonEssentialsDB) == "table" and SabotonEssentialsDB or {}
+    savedModules = type(data.modules) == "table" and data.modules or {}
+    if type(data.disabledModules) == "table" then
+        for name, value in pairs(data.disabledModules) do
+            if type(name) == "string" and name ~= "options" and value == true then
+                disabledModules[name] = true
+            end
+        end
+    end
+    initialized = true
     for name, module in pairs(addon.modules) do
         if name ~= "options" and module.OnEnable then
-            module:OnEnable()
+            if addon.IsModuleEnabled(name) then
+                activeModules[name] = true
+                module:OnEnable()
+            end
+        elseif name ~= "options" and addon.IsModuleEnabled(name) then
+            activeModules[name] = true
         end
     end
     addon.ApplySettings(SabotonEssentialsDB)

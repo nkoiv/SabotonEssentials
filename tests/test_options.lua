@@ -55,8 +55,8 @@ Settings = {
         return category
     end,
     RegisterAddOnCategory = noop,
-    RegisterProxySetting = function(_, key, kind, _, default, get, set)
-        return { key = key, kind = kind, default = default, get = get, set = set }
+    RegisterProxySetting = function(_, key, kind, label, default, get, set)
+        return { key = key, kind = kind, label = label, default = default, get = get, set = set }
     end,
     CreateElementInitializer = initializer,
     RegisterInitializer = register,
@@ -85,6 +85,10 @@ end
 MinimalSliderWithSteppersMixin = { Label = { Right = 1 } }
 SettingsControlMixin = { EvaluateState = noop }
 function CreateFromMixins() return {} end
+local disabledModules, inactiveModules = {}, {}
+function addon.IsModuleActive(key) return not inactiveModules[key] end
+function addon.IsModuleEnabled(key) return not disabledModules[key] end
+function addon.SetModuleEnabled(key, value) disabledModules[key] = not value or nil end
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 addon.modules.options:OnEnable()
 assert(writes == 0, "building the UI must not change any saved preferences")
@@ -95,8 +99,20 @@ for _, name in ipairs({ "Extra Attack", "Miss Alerts" }) do
     end
     assert(found, name .. " must provide text positioning in native options")
 end
-assert(table.concat(categoryOrder, ",") == "AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
+assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
     "module categories must have a stable order")
+local chatModuleSwitch = categories["Chat Tabs"].rows[1].data.setting
+assert(chatModuleSwitch.key == "SABOTONESSENTIALS_MODULES_CHATTABS"
+    and chatModuleSwitch.label == "Enable Chat Tabs module (reload required)"
+    and categories["Chat Tabs"].rows[2].template == "SabotonModuleDividerTemplate",
+    "the module switch and divider must lead the module page")
+assert(categories.Modules.rows[2].data.setting == chatModuleSwitch,
+    "the overview and module page must share one setting")
+assert(chatModuleSwitch == assert(controls.SABOTONESSENTIALS_MODULES_CHATTABS).data.setting)
+assert(chatModuleSwitch.get(), "modules default to enabled")
+chatModuleSwitch.set(false)
+assert(disabledModules.chattabs and not disabledModules.minimap, "native switches change only the selected module")
+chatModuleSwitch.set(true)
 local lavaToggle = assert(controls.SABOTONESSENTIALS_LAVASWIM_ACTIVE)
 assert(lavaToggle.data.setting.default == false)
 lavaToggle.data.setting.set(true)
@@ -119,8 +135,9 @@ for index, row in ipairs(categories.AutoGhetto.rows) do
 end
 assert(foundGhettoAction, "AutoGhetto search must be reachable in native settings")
 assert(description and descriptionIndex < checkboxIndex and description:find("automatically", 1, true)
-    and description:find("solo", 1, true) and description:find("outside instances", 1, true)
-    and description:find("out of combat", 1, true) and description:find("leader", 1, true)
+    and description:find("solo", 1, true) and description:find("outside a dungeon", 1, true)
+    and description:find("other instances", 1, true)
+    and description:find("in combat", 1, true) and description:find("leader", 1, true)
     and description:find("account-wide", 1, true) and description:find("stop offering", 1, true),
     "native settings must explain the opt-in before the checkbox")
 local rendered = {}
@@ -182,7 +199,7 @@ assert(controls.SABOTONESSENTIALS_CHATTABS_HIDEBUTTONS.data.setting.default == f
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONT.data.setting.default == "default")
 assert(controls.SABOTONESSENTIALS_CHATTABS_CUSTOMFONTSIZE.data.setting.default == false)
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONTSIZE.data.setting.default == 12)
-assert(#categories["Chat Tabs"].rows == 7, "chat tab options and their explanation belong on their own settings page")
+assert(#categories["Chat Tabs"].rows == 9, "chat tab options follow the module switch and divider")
 controls.SABOTONESSENTIALS_MINIMAP_SHOWBUTTON.data.setting.set(false)
 controls.SABOTONESSENTIALS_WOWHEAD_MENUENABLED.data.setting.set(true)
 controls.SABOTONESSENTIALS_CHATTABS_ENABLED.data.setting.set(true)
@@ -205,7 +222,7 @@ for key, schema in pairs(schemas) do
             section = row.data.name
             assert(not seen[section], "sections must be contiguous, not repeated")
             seen[section] = true
-        elseif row.data.setting then
+        elseif row.data.setting and row.data.setting.key ~= "SABOTONESSENTIALS_MODULES_" .. key:upper() then
             count = count + 1
             local spec
             for _, candidate in ipairs(schema.options) do
@@ -254,7 +271,7 @@ checkDependency("chattabs", "fontSize", "customFontSize")
 values.extraattack.enabled, values.extraattack.textEnabled = false, true
 assert(not control("extraattack", "comboTextFormat"):IsEnabled(), "master off must also disable nested controls")
 local spy = categories["Spy Enhancement"].rows
-assert(#spy == 6 and spy[6].data.buttonText == "Manage guild sync...",
+assert(#spy == 8 and spy[8].data.buttonText == "Manage guild sync...",
     "Spy uses one native section, three preferences, an explanation, and one management launcher")
 local textControl = { EditBox = { SetEnabled = function(self, enabled) self.enabled = enabled end } }
 function textControl:IsEnabled() return false end
@@ -263,4 +280,13 @@ SabotonTextInputControlMixin.EvaluateState(textControl)
 assert(textControl.EditBox.enabled == false and textControl.labelEnabled == false,
     "disabled text controls must disable the actual edit box as well as its label")
 assert(writes == 4, "only explicit setting changes may write preferences")
+inactiveModules.chattabs, disabledModules.chattabs = true, true
+addon.modules.options:OnEnable()
+local inactiveChat = categories["Chat Tabs"].rows
+assert(#inactiveChat == 1 and inactiveChat[1].data.setting.key == "SABOTONESSENTIALS_MODULES_CHATTABS"
+    and not inactiveChat[1].data.setting.get(),
+    "a disabled module page remains available with its re-enable switch only")
+inactiveChat[1].data.setting.set(true)
+assert(not disabledModules.chattabs and inactiveModules.chattabs,
+    "re-enabling from the page waits for reload")
 print("Shared options layout and dependency tests passed")

@@ -8,6 +8,7 @@ local font = "default"
 local customFontSize = false
 local fontSize = 12
 local driver
+local running = false
 local elapsed = 0
 local POLL_INTERVAL = 0.1
 local FONT_CHOICES = {
@@ -27,6 +28,7 @@ local originalFonts = {}
 local editBoxStates = {}
 local buttonStates = {}
 local reportedFontErrors = {}
+local reportedSecretFocus = false
 local CHAT_BUTTONS = {
     "ChatFrameMenuButton",
     "ChatFrameChannelButton",
@@ -63,6 +65,7 @@ local function sameFontPath(left, right)
 end
 
 local function updateFonts()
+    if not running then return end
     local customizing = font ~= "default" or customFontSize
     local count = tonumber(NUM_CHAT_WINDOWS) or 10
     for index = 1, count do
@@ -102,6 +105,7 @@ local function updateFonts()
 end
 
 local function updateEditBoxes()
+    if not running then return end
     local count = tonumber(NUM_CHAT_WINDOWS) or 10
     for index = 1, count do
         local editBox = _G["ChatFrame" .. index .. "EditBox"]
@@ -112,23 +116,32 @@ local function updateEditBoxes()
                 editBoxStates[editBox] = state
                 if editBox.HookScript then
                     editBox:HookScript("OnEditFocusGained", function()
+                        if not running then return end
                         state.focused = true
                         if UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(editBox) end
                         editBox:SetAlpha(1)
                     end)
                     editBox:HookScript("OnEditFocusLost", function()
+                        if not running then return end
                         state.focused = false
                         editBox:SetAlpha(hideInput and 0 or state.alpha)
                     end)
                 end
             end
-            if editBox.HasFocus then
-                state.focused = editBox:HasFocus()
-            end
-            if state.focused and UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(editBox) end
-            local alpha = state.focused and 1 or (hideInput and 0 or state.alpha)
-            if not editBox.GetAlpha or editBox:GetAlpha() ~= alpha then
-                editBox:SetAlpha(alpha)
+            local focus = editBox.HasFocus and editBox:HasFocus()
+            if issecretvalue and issecretvalue(focus) then
+                if not reportedSecretFocus then
+                    reportedSecretFocus = true
+                    addon.Print("Chat Tabs: chat input focus is secret; keeping the input visible.")
+                end
+                editBox:SetAlpha(1)
+            else
+                if editBox.HasFocus then state.focused = focus end
+                if state.focused and UIFrameFadeRemoveFrame then UIFrameFadeRemoveFrame(editBox) end
+                local alpha = state.focused and 1 or (hideInput and 0 or state.alpha)
+                if not editBox.GetAlpha or editBox:GetAlpha() ~= alpha then
+                    editBox:SetAlpha(alpha)
+                end
             end
         end
     end
@@ -161,6 +174,7 @@ local function setButtonVisibility(frame, shown)
 end
 
 local function updateButtons()
+    if not running then return end
     if not hideButtons then
         for frame, state in pairs(buttonStates) do
             frame:SetAlpha(state.alpha)
@@ -187,6 +201,7 @@ local function updateButtons()
 end
 
 local function updateTabs()
+    if not running then return end
     local count = tonumber(NUM_CHAT_WINDOWS) or 10
     for index = 1, count do
         local chatFrame = _G["ChatFrame" .. index]
@@ -307,6 +322,7 @@ function ChatTabs:GetOptionsSchema()
 end
 
 function ChatTabs:OnEnable()
+    running = true
     updateEditBoxes()
     driver = CreateFrame("Frame")
     driver:SetScript("OnUpdate", function(_, delta)
@@ -316,6 +332,29 @@ function ChatTabs:OnEnable()
         updateTabs()
     end)
     updateTabs()
+end
+
+function ChatTabs:OnDisable()
+    driver:SetScript("OnUpdate", nil)
+    if enabled then
+        local count = tonumber(NUM_CHAT_WINDOWS) or 10
+        for index = 1, count do
+            local tab = _G["ChatFrame" .. index .. "Tab"]
+            if tab and tab.SetAlpha then
+                tab:SetAlpha(1)
+                tab.sabotonChatTabsShown = true
+            end
+        end
+    end
+    for editBox, state in pairs(editBoxStates) do
+        editBox:SetAlpha(state.alpha)
+    end
+    local oldFont, oldCustomSize, oldHideButtons = font, customFontSize, hideButtons
+    font, customFontSize, hideButtons = "default", false, false
+    updateFonts()
+    updateButtons()
+    font, customFontSize, hideButtons = oldFont, oldCustomSize, oldHideButtons
+    running = false
 end
 
 function ChatTabs:HandleCommand(message)

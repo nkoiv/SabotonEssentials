@@ -7,8 +7,20 @@ local ADDON_NAME, addon = ...
 local Options = {}
 
 local settingsAvailable = rawget(_G, "Settings") ~= nil
+local optionModules = {}
+local moduleSwitchSettings = {}
+
+local function activeModule(key)
+    if addon.IsModuleActive and not addon.IsModuleActive(key) then return nil end
+    return addon.modules[key]
+end
 
 local function saveOption(spec, value)
+    local key = optionModules[spec]
+    if key and not activeModule(key) then
+        addon.Print(key .. " module is inactive; enable it and reload before changing its settings.")
+        return
+    end
     spec.set(value)
     if addon.SaveSettings then addon.SaveSettings() end
 end
@@ -31,7 +43,9 @@ local function registerCheckbox(subcategory, moduleKey, spec)
 end
 
 local function createCheckbox(subcategory, moduleKey, spec)
-    return Settings.CreateCheckbox(subcategory, registerCheckbox(subcategory, moduleKey, spec), spec.tooltip)
+    local setting = registerCheckbox(subcategory, moduleKey, spec)
+    if moduleKey == "modules" then moduleSwitchSettings[spec.key] = setting end
+    return Settings.CreateCheckbox(subcategory, setting, spec.tooltip)
 end
 
 local function createSlider(subcategory, moduleKey, spec)
@@ -102,11 +116,12 @@ end
 local function createDashboard(parent, schema, includeOptions)
     local panel = CreateFrame("Frame", nil, parent)
     local optionsHeight = includeOptions and (#(schema.options or {}) * 28 + 12) or 0
-    panel:SetSize(540, 626 + optionsHeight)
+    local switchHeight = includeOptions and addon.SetModuleEnabled and 40 or 0
+    panel:SetSize(540, 626 + optionsHeight + switchHeight)
     local dashboard = schema.dashboard
     local function label(text, y, height, font)
         local item = panel:CreateFontString(nil, "OVERLAY", font or "GameFontHighlight")
-        item:SetPoint("TOPLEFT", 12, y <= -104 and y - optionsHeight or y)
+        item:SetPoint("TOPLEFT", 12, (y <= -104 and y - optionsHeight or y) - (y <= -42 and switchHeight or 0))
         item:SetWidth(510)
         item:SetHeight(height)
         item:SetJustifyH("LEFT")
@@ -115,6 +130,26 @@ local function createDashboard(parent, schema, includeOptions)
         return item
     end
     label(schema.name, -12, 24, "GameFontNormalLarge")
+    local moduleSwitch
+    if switchHeight > 0 then
+        moduleSwitch = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        moduleSwitch:SetSize(26, 26)
+        moduleSwitch:SetPoint("TOPLEFT", 10, -38)
+        moduleSwitch:SetHitRectInsets(0, -460, 0, 0)
+        local text = moduleSwitch:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        text:SetPoint("LEFT", moduleSwitch, "RIGHT", 4, 0)
+        text:SetText("Enable Spy Enhancement module (reload required)")
+        tooltip(moduleSwitch, "Enable or disable the entire module. Settings are retained; reload the UI to apply the change.")
+        moduleSwitch:SetScript("OnClick", function(self)
+            addon.SetModuleEnabled("spyenhancement", self:GetChecked() == true)
+            panel:Refresh()
+        end)
+        local divider = panel:CreateTexture(nil, "ARTWORK")
+        divider:SetPoint("TOPLEFT", 12, -70)
+        divider:SetPoint("TOPRIGHT", -12, -70)
+        divider:SetHeight(1)
+        divider:SetColorTexture(0.45, 0.45, 0.45, 0.8)
+    end
     label(dashboard.description, -42, 62)
     panel.checkboxes = {}
     local masterSpec
@@ -122,7 +157,7 @@ local function createDashboard(parent, schema, includeOptions)
         if spec.key == schema.enabledKey then masterSpec = spec end
         local check = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
         check:SetSize(26, 26)
-        check:SetPoint("TOPLEFT", 10, -108 - (index - 1) * 28)
+        check:SetPoint("TOPLEFT", 10, -108 - switchHeight - (index - 1) * 28)
         local text = check:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
         text:SetPoint("LEFT", check, "RIGHT", 4, 0)
         text:SetText(spec.label)
@@ -137,7 +172,7 @@ local function createDashboard(parent, schema, includeOptions)
     local function button(text, x, y, width, callback)
         local control = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         control:SetSize(width, 24)
-        control:SetPoint("TOPLEFT", x, y - optionsHeight)
+        control:SetPoint("TOPLEFT", x, y - optionsHeight - switchHeight)
         control:SetText(text)
         control:SetScript("OnClick", callback)
         return control
@@ -153,7 +188,7 @@ local function createDashboard(parent, schema, includeOptions)
     end)
     panel.includeSuspected = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
     panel.includeSuspected:SetSize(26, 26)
-    panel.includeSuspected:SetPoint("TOPLEFT", 10, -342 - optionsHeight)
+    panel.includeSuspected:SetPoint("TOPLEFT", 10, -342 - optionsHeight - switchHeight)
     panel.includeSuspected:SetHitRectInsets(0, -460, 0, 0)
     panel.includeSuspected.text = panel.includeSuspected:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     panel.includeSuspected.text:SetPoint("LEFT", panel.includeSuspected, "RIGHT", 4, 0)
@@ -194,6 +229,7 @@ local function createDashboard(parent, schema, includeOptions)
     end)
     panel.pageLabel = label("", -604, 22)
     function panel:Refresh()
+        if moduleSwitch then moduleSwitch:SetChecked(addon.IsModuleEnabled("spyenhancement")) end
         local view = dashboard.view(self.includeSuspected:GetChecked() == true)
         self.includeSuspected.text:SetText(string.format("Include suspected old imports (%d candidates)", view.suspectedImports or 0))
         for _, entry in ipairs(self.checkboxes) do
@@ -235,7 +271,8 @@ end
 
 local function createDashboardWindow(schema, includeOptions)
     local window = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    window:SetSize(570, 666 + (includeOptions and (#(schema.options or {}) * 28 + 12) or 0))
+    window:SetSize(570, 666 + (includeOptions and (#(schema.options or {}) * 28 + 12) or 0)
+        + (includeOptions and addon.SetModuleEnabled and 40 or 0))
     window:SetPoint("CENTER")
     window:SetFrameStrata("DIALOG")
     window:SetClampedToScreen(true)
@@ -254,7 +291,7 @@ local function createDashboardWindow(schema, includeOptions)
 end
 
 function Options:ToggleSpyDashboard()
-    local module = addon.modules.spyenhancement
+    local module = activeModule("spyenhancement")
     if not module then addon.Print("Spy Enhancement options are unavailable.") return end
     self.spyWindow = self.spyWindow or createDashboardWindow(module:GetOptionsSchema(), not settingsAvailable)
     if self.spyWindow:IsShown() then self.spyWindow:Hide() else self.spyWindow:Show() end
@@ -267,7 +304,7 @@ local function schemaActions(schema)
     return actions
 end
 
-local function createSchemaWindow(schema)
+local function createSchemaWindow(schema, moduleKey)
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
@@ -287,20 +324,42 @@ local function createSchemaWindow(schema)
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
     local controls, specs, y = {}, {}, 55
+    local moduleSwitch
+    if moduleKey and addon.SetModuleEnabled then
+        moduleSwitch = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        moduleSwitch:SetSize(26, 26)
+        moduleSwitch:SetPoint("TOPLEFT", 25, -y)
+        moduleSwitch:SetHitRectInsets(0, -340, 0, 0)
+        local label = moduleSwitch:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        label:SetPoint("LEFT", moduleSwitch, "RIGHT", 4, 0)
+        label:SetText("Enable " .. schema.name .. " module (reload required)")
+        tooltip(moduleSwitch, "Enable or disable the entire module. Settings are retained; reload the UI to apply the change.")
+        moduleSwitch:SetScript("OnClick", function(self)
+            addon.SetModuleEnabled(moduleKey, self:GetChecked() == true)
+            panel:Refresh()
+        end)
+        local divider = panel:CreateTexture(nil, "ARTWORK")
+        divider:SetPoint("TOPLEFT", 30, -85)
+        divider:SetPoint("TOPRIGHT", -30, -85)
+        divider:SetHeight(1)
+        divider:SetColorTexture(0.45, 0.45, 0.45, 0.8)
+        y = y + 40
+    end
     local sections, sectionIndex = { "General", "Utility", "Defensive", "Offensive" }, 1
-    local sectionY = { General = 85, Utility = 85, Defensive = 85, Offensive = 85 }
+    local sectionStart = moduleSwitch and 125 or 85
+    local sectionY = { General = sectionStart, Utility = sectionStart, Defensive = sectionStart, Offensive = sectionStart }
     local sectionLabel, previous, nextButton
     if schema.fallbackSections then
         previous = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         previous:SetSize(28, 22)
-        previous:SetPoint("TOPLEFT", 25, -50)
+        previous:SetPoint("TOPLEFT", 25, moduleSwitch and -90 or -50)
         nextButton = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         nextButton:SetSize(28, 22)
-        nextButton:SetPoint("TOPRIGHT", -25, -50)
+        nextButton:SetPoint("TOPRIGHT", -25, moduleSwitch and -90 or -50)
         previous:SetText("<")
         nextButton:SetText(">")
         sectionLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-        sectionLabel:SetPoint("TOP", 0, -55)
+        sectionLabel:SetPoint("TOP", 0, moduleSwitch and -95 or -55)
         previous:SetScript("OnClick", function()
             sectionIndex = math.max(1, sectionIndex - 1)
             panel:Refresh()
@@ -311,7 +370,7 @@ local function createSchemaWindow(schema)
         end)
     end
     if schema.description then
-        if schema.fallbackSections then y = 85 end
+        if schema.fallbackSections then y = sectionStart end
         local description = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
         description:SetPoint("TOPLEFT", 30, -y)
         description:SetWidth(350)
@@ -334,6 +393,7 @@ local function createSchemaWindow(schema)
                 control = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
                 control:SetSize(26, 26)
                 control:SetPoint("TOPLEFT", 25, -y)
+                control:SetHitRectInsets(0, -340, 0, 0)
                 label = control:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
                 label:SetPoint("LEFT", control, "RIGHT", 4, 0)
                 label:SetText(spec.label)
@@ -420,6 +480,7 @@ local function createSchemaWindow(schema)
     panel:SetSize(410, y + 25)
     function panel:Refresh()
         self.refreshing = true
+        if moduleSwitch then moduleSwitch:SetChecked(addon.IsModuleEnabled(moduleKey)) end
         for _, entry in ipairs(controls) do
             local spec, control = entry.spec, entry.control
             if schema.fallbackSections then
@@ -429,7 +490,8 @@ local function createSchemaWindow(schema)
                 if entry.description then entry.description:SetShown(visible) end
             end
             local master = spec.allowWhenDisabled or not schema.enabledKey or spec.key == schema.enabledKey or specs[schema.enabledKey].get()
-            control:SetEnabled(master and (not spec.dependsOn or specs[spec.dependsOn].get()))
+            control:SetEnabled((not moduleKey or activeModule(moduleKey))
+                and master and (not spec.dependsOn or specs[spec.dependsOn].get()))
             if spec.type == "checkbox" then control:SetChecked(spec.get())
             elseif spec.type == "dropdown" then
                 local choices = type(spec.choices) == "function" and spec.choices() or spec.choices
@@ -458,21 +520,27 @@ end
 
 local function createFallbackPanel()
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
-    local launchers = (addon.modules.spyenhancement and 1 or 0) + (addon.modules.mobtimer and 1 or 0)
-        + (addon.modules.tankhelper and 1 or 0) + (addon.modules.partycooldowns and 1 or 0)
-        + (addon.modules.autoghetto and 1 or 0) + (addon.modules.lavaswim and 1 or 0)
-    local anchorLaunchers = (addon.modules.extraattack and 1 or 0) + (addon.modules.tankhelper and 1 or 0)
+    local spyModule, mobModule = activeModule("spyenhancement"), activeModule("mobtimer")
+    local tankModule, cooldownModule = activeModule("tankhelper"), activeModule("partycooldowns")
+    local ghettoModule, lavaModule = activeModule("autoghetto"), activeModule("lavaswim")
+    local chatModule = addon.modules.chattabs
+    local extraModule = activeModule("extraattack")
+    local launchers = (spyModule and 1 or 0) + (mobModule and 1 or 0)
+        + (tankModule and 1 or 0) + (cooldownModule and 1 or 0)
+        + (ghettoModule and 1 or 0) + (lavaModule and 1 or 0) + (chatModule and 1 or 0)
+    local anchorLaunchers = (extraModule and 1 or 0) + (tankModule and 1 or 0)
     local general = {}
     for _, key in ipairs({ "chattabs", "minimap", "wowhead" }) do
-        local module = addon.modules[key]
+        local module = activeModule(key)
         if module and module.GetOptionsSchema then
             for _, spec in ipairs(module:GetOptionsSchema().options or {}) do
+                optionModules[spec] = key
                 if spec.type == "checkbox" and not spec.hidden then general[#general + 1] = spec end
             end
         end
     end
     local generalHeight = #general * 28
-    panel:SetSize(360, 290 + (launchers + anchorLaunchers) * 45 + generalHeight)
+    panel:SetSize(360, 322 + (launchers + anchorLaunchers) * 45 + generalHeight)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background", edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24, insets = { left = 6, right = 6, top = 6, bottom = 6 } })
@@ -499,10 +567,11 @@ local function createFallbackPanel()
         refreshers[#refreshers + 1] = function() check:SetChecked(spec.get()) end
     end
 
-    local options = addon.modules.extraattack and addon.modules.extraattack:GetOptionsSchema().options or {}
+    local options = extraModule and extraModule:GetOptionsSchema().options or {}
     local row = 0
     for _, spec in ipairs(options) do
         if spec.key == "textOffsetX" or spec.key == "textOffsetY" or spec.key == "textArcDuration" or spec.key == "textFadeDuration" then
+            optionModules[spec] = "extraattack"
             row = row + 1
             local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
             label:SetPoint("TOPLEFT", 30, -40 - generalHeight - row * 50)
@@ -532,68 +601,82 @@ local function createFallbackPanel()
             end
         end
     end
-    if addon.modules.spyenhancement then
+    if spyModule then
         local spy = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         spy:SetSize(290, 24)
-        spy:SetPoint("BOTTOM", 0, 24)
+        spy:SetPoint("BOTTOM", 0, 56)
         spy:SetText("Spy Enhancement: sync and options")
         spy:SetScript("OnClick", function() Options:HandleCommand("spyenhancement") end)
     end
-    if addon.modules.mobtimer then
+    if mobModule then
         local mob = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         mob:SetSize(290, 24)
-        mob:SetPoint("BOTTOM", 0, addon.modules.spyenhancement and 56 or 24)
+        mob:SetPoint("BOTTOM", 0, spyModule and 88 or 56)
         mob:SetText("Mob Spawn Timer: manage mobs")
-        mob:SetScript("OnClick", function() addon.modules.mobtimer:ToggleEditor() end)
+        mob:SetScript("OnClick", function() mobModule:ToggleEditor() end)
     end
-    if addon.modules.tankhelper then
+    if tankModule then
         local miss = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         miss:SetSize(290, 24)
-        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
-        miss:SetPoint("BOTTOM", 0, 24 + offset)
+        local offset = (spyModule and 32 or 0) + (mobModule and 32 or 0)
+        miss:SetPoint("BOTTOM", 0, 56 + offset)
         miss:SetText("Miss Alerts: manage spells")
-        miss:SetScript("OnClick", function() addon.modules.tankhelper:ToggleSpellEditor() end)
+        miss:SetScript("OnClick", function() tankModule:ToggleSpellEditor() end)
     end
-    if addon.modules.partycooldowns then
+    if cooldownModule then
         local cooldowns = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         cooldowns:SetSize(290, 24)
-        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
-            + (addon.modules.tankhelper and 32 or 0)
-        cooldowns:SetPoint("BOTTOM", 0, 24 + offset)
+        local offset = (spyModule and 32 or 0) + (mobModule and 32 or 0)
+            + (tankModule and 32 or 0)
+        cooldowns:SetPoint("BOTTOM", 0, 56 + offset)
         cooldowns:SetText("Party Cooldowns: options")
         cooldowns:SetScript("OnClick", function() Options:HandleCommand("partycooldowns") end)
     end
-    if addon.modules.autoghetto then
+    if ghettoModule then
         local ghetto = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         ghetto:SetSize(290, 24)
-        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
-            + (addon.modules.tankhelper and 32 or 0) + (addon.modules.partycooldowns and 32 or 0)
-        ghetto:SetPoint("BOTTOM", 0, 24 + offset)
+        local offset = (spyModule and 32 or 0) + (mobModule and 32 or 0)
+            + (tankModule and 32 or 0) + (cooldownModule and 32 or 0)
+        ghetto:SetPoint("BOTTOM", 0, 56 + offset)
         ghetto:SetText("AutoGhetto: options")
         ghetto:SetScript("OnClick", function() Options:HandleCommand("autoghetto") end)
     end
-    if addon.modules.lavaswim then
+    if lavaModule then
         local lava = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         lava:SetSize(290, 24)
-        local offset = (addon.modules.spyenhancement and 32 or 0) + (addon.modules.mobtimer and 32 or 0)
-            + (addon.modules.tankhelper and 32 or 0) + (addon.modules.partycooldowns and 32 or 0)
-            + (addon.modules.autoghetto and 32 or 0)
-        lava:SetPoint("BOTTOM", 0, 24 + offset)
+        local offset = (spyModule and 32 or 0) + (mobModule and 32 or 0)
+            + (tankModule and 32 or 0) + (cooldownModule and 32 or 0)
+            + (ghettoModule and 32 or 0)
+        lava:SetPoint("BOTTOM", 0, 56 + offset)
         lava:SetText("Lava Swim: options")
         lava:SetScript("OnClick", function() Options:HandleCommand("lavaswim") end)
     end
+    if chatModule then
+        local chat = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        chat:SetSize(290, 24)
+        chat:SetPoint("BOTTOM", 0, 56 + (launchers - 1) * 32)
+        chat:SetText("Chat Tabs: options")
+        chat:SetScript("OnClick", function() Options:HandleCommand("chattabs") end)
+    end
     local anchorRow = 0
     for _, key in ipairs({ "extraattack", "tankhelper" }) do
-        local module = addon.modules[key]
+        local module = activeModule(key)
         if module then
             local button = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
             button:SetSize(290, 24)
-            button:SetPoint("BOTTOM", 0, 24 + (launchers + anchorRow) * 32)
+            button:SetPoint("BOTTOM", 0, 56 + (launchers + anchorRow) * 32)
             button:SetText((key == "extraattack" and "Extra Attack" or "Miss Alerts") .. ": position text")
             tooltip(button, "Show / hide a stationary text anchor. Alt + left-drag out of combat.")
             button:SetScript("OnClick", function() module:HandleCommand("move") end)
             anchorRow = anchorRow + 1
         end
+    end
+    if addon.SetModuleEnabled then
+        local modules = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        modules:SetSize(290, 24)
+        modules:SetPoint("BOTTOM", 0, 24)
+        modules:SetText("Enable or disable modules")
+        modules:SetScript("OnClick", function() Options:HandleCommand("modules") end)
     end
     panel:SetScript("OnShow", function()
         for _, refresh in ipairs(refreshers) do refresh() end
@@ -605,6 +688,10 @@ end
 -- vertical Settings list, since that API has no built-in free-text control of its own.
 -- Defined only where the Settings API exists; on Forever the template never loads either.
 if settingsAvailable then
+    SabotonModuleDividerMixin = {}
+    function SabotonModuleDividerMixin:Init() end
+    function SabotonModuleDividerMixin:NarrationGetName() return "" end
+
     SabotonInfoTextMixin = {}
     function SabotonInfoTextMixin:Init(initializer)
         self.InfoText:SetText(initializer:GetData().text)
@@ -666,16 +753,55 @@ end
 
 optionBuilders.text = createTextInput
 
+local moduleNames = {
+    autoghetto = "AutoGhetto", chattabs = "Chat Tabs", extraattack = "Extra Attack",
+    gather = "Gathering Timer", lavaswim = "Lava Swim", minimap = "Minimap Button",
+    mobprobe = "Mob Death Probe", mobtimer = "Mob Spawn Timer",
+    partycooldowns = "Party Cooldowns (beta)", spyenhancement = "Spy Enhancement",
+    squeak = "Squeaky Toy", tankhelper = "Miss Alerts", tanktarget = "Tank Target",
+    wowhead = "Wowhead Creature Link",
+}
+
+local function moduleSwitchSchema()
+    local keys, options = {}, {}
+    for key in pairs(addon.modules) do
+        if key ~= "options" then keys[#keys + 1] = key end
+    end
+    table.sort(keys)
+    for _, key in ipairs(keys) do
+        options[#options + 1] = {
+            type = "checkbox", key = key,
+            label = "Enable " .. (moduleNames[key] or key) .. " module (reload required)", default = true,
+            tooltip = "Enable or disable the entire module. Settings are retained; reload the UI to apply the change.",
+            get = function() return addon.IsModuleEnabled(key) end,
+            set = function(value) addon.SetModuleEnabled(key, value) end,
+        }
+    end
+    return {
+        name = "Modules",
+        options = options,
+    }
+end
+
 local function buildModulePanel(rootCategory, moduleKey, schema)
     local subcategory = schema.root and rootCategory or Settings.RegisterVerticalLayoutSubcategory(rootCategory, schema.name or moduleKey)
     Options.moduleCategories = Options.moduleCategories or {}
     if not schema.root then Options.moduleCategories[moduleKey] = subcategory end
+    if moduleKey ~= "modules" and not schema.root and moduleSwitchSettings[moduleKey] then
+        Settings.CreateCheckbox(subcategory, moduleSwitchSettings[moduleKey],
+            "Enable or disable the entire module. Settings are retained; reload the UI to apply the change.")
+        if activeModule(moduleKey) then
+            Settings.RegisterInitializer(subcategory,
+                Settings.CreateElementInitializer("SabotonModuleDividerTemplate", {}))
+        end
+    end
     if schema.description then
         Settings.RegisterInitializer(subcategory,
             Settings.CreateElementInitializer("SabotonInfoTextTemplate", { name = schema.name, text = schema.description }))
     end
     local specs, groups, order = {}, {}, {}
     for _, optionSpec in ipairs(schema.options or {}) do
+        if moduleKey ~= "modules" then optionModules[optionSpec] = moduleKey end
         specs[optionSpec.key] = optionSpec
         local section = optionSpec.section or ""
         if not groups[section] then
@@ -694,6 +820,10 @@ local function buildModulePanel(rootCategory, moduleKey, schema)
             if build then
                 local initializer = build(subcategory, moduleKey, spec)
                 if initializer and initializer.AddModifyPredicate then
+                    if moduleKey ~= "modules" and addon.IsModuleActive then
+                        initializer:AddModifyPredicate(function() return addon.IsModuleActive(moduleKey) end)
+                        initializer:AddEvaluateStateCVar(toVariableKey("modules", moduleKey))
+                    end
                     local function requireOption(key)
                         initializer:AddModifyPredicate(specs[key].get)
                         -- This native hook watches proxy-setting variables as well as CVars.
@@ -738,15 +868,21 @@ function Options:OnEnable()
 
     local rootCategory = Settings.RegisterVerticalLayoutCategory(ADDON_NAME)
 
+    if addon.SetModuleEnabled then buildModulePanel(rootCategory, "modules", moduleSwitchSchema()) end
     -- Modules opt in by implementing GetOptionsSchema(); Options never reaches into module internals.
     local keys = {}
     for moduleKey, module in pairs(addon.modules) do
-        if module.GetOptionsSchema then keys[#keys + 1] = moduleKey end
+        if module.GetOptionsSchema and (activeModule(moduleKey)
+            or (addon.SetModuleEnabled and moduleKey ~= "minimap" and moduleKey ~= "wowhead")) then
+            keys[#keys + 1] = moduleKey
+        end
     end
     table.sort(keys)
     for _, moduleKey in ipairs(keys) do
         local module = addon.modules[moduleKey]
-        buildModulePanel(rootCategory, moduleKey, module:GetOptionsSchema())
+        local schema = activeModule(moduleKey) and module:GetOptionsSchema()
+            or { name = moduleNames[moduleKey] or moduleKey, options = {} }
+        buildModulePanel(rootCategory, moduleKey, schema)
     end
 
     Settings.RegisterAddOnCategory(rootCategory)
@@ -754,23 +890,39 @@ function Options:OnEnable()
 end
 
 function Options:HandleCommand(message)
+    if message == "modules" and addon.SetModuleEnabled then
+        local category = self.moduleCategories and self.moduleCategories.modules
+        if category then Settings.OpenToCategory(category:GetID()) return end
+        self.moduleSwitchWindow = self.moduleSwitchWindow or createSchemaWindow(moduleSwitchSchema())
+        if self.moduleSwitchWindow:IsShown() then self.moduleSwitchWindow:Hide() else self.moduleSwitchWindow:Show() end
+        return
+    end
     if message == "spyenhancement" then
         local category = self.moduleCategories and self.moduleCategories.spyenhancement
         if category then Settings.OpenToCategory(category:GetID()) return end
+        if not activeModule("spyenhancement") and addon.modules.spyenhancement and addon.SetModuleEnabled then
+            self.moduleWindows = self.moduleWindows or {}
+            local window = self.moduleWindows.spyenhancement
+                or createSchemaWindow({ name = "Spy Enhancement", options = {} }, "spyenhancement")
+            self.moduleWindows.spyenhancement = window
+            if window:IsShown() then window:Hide() else window:Show() end
+            return
+        end
         self:ToggleSpyDashboard()
         return
     end
-    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" then
-        local module = addon.modules[message]
-        if not module then
-            local name = message == "autoghetto" and "AutoGhetto" or message == "lavaswim" and "Lava Swim" or "Party Cooldowns"
-            addon.Print(name .. " options are unavailable.")
+    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs" then
+        local module = activeModule(message)
+        if not addon.modules[message] then
+            addon.Print((moduleNames[message] or message) .. " options are unavailable.")
             return
         end
         local category = self.moduleCategories and self.moduleCategories[message]
         if category then Settings.OpenToCategory(category:GetID()) return end
         self.moduleWindows = self.moduleWindows or {}
-        local window = self.moduleWindows[message] or createSchemaWindow(module:GetOptionsSchema())
+        local schema = module and module:GetOptionsSchema()
+            or { name = moduleNames[message] or message, options = {} }
+        local window = self.moduleWindows[message] or createSchemaWindow(schema, message)
         self.moduleWindows[message] = window
         if window:IsShown() then window:Hide() else window:Show() end
         return

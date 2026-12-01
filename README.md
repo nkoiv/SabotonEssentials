@@ -20,9 +20,10 @@ Generative AI was heavily utilized in creation of this mod and the modules below
 
 AutoGhetto helps a player alone in a dungeon leave via the game's group-removal
 behavior. In Options, **Offer to help with dungeon exits** is off by default.
-The options page explains that an opted-in helper answers requests only while
-solo, outside instances, and out of combat. They automatically accept only an
-invite matching a recent request.
+The options page explains that an opted-in helper answers requests while solo,
+and outside dungeons; other instance types and combat are allowed. They
+automatically accept only an invite matching a recent request; the client may
+still block acceptance.
 
 The dungeon player must also be solo and out of combat. A small hearthstone
 button appears while alone in a dungeon, initially three-quarters across the
@@ -32,7 +33,10 @@ and timeout status. Alternatively, use **Find a helper** in AutoGhetto Options
 or `/saboton autoghetto go` (`/saboton options autoghetto` opens its options).
 The addon searches a bounded
 sample of the player Who list and sends hidden addon whispers; only available,
-opted-in SabotonEssentials players respond. Once the chosen helper accepts, the
+opted-in SabotonEssentials players respond. It probes up to eight candidates
+immediately, then paces further whispers and retries throttled probes or
+reservations. Who response time and client throttling can still delay discovery.
+Once the chosen helper accepts, the
 addon verifies the two-person group, promotes the helper, waits to observe the
 new leader, and requests to leave. The helper's accepted invitation popup is
 dismissed after the matching group is observed. The game controls the actual relocation.
@@ -41,8 +45,7 @@ dismissed after the matching group is observed. The game controls the actual rel
 Options, searching their guild across all levels. It does not change who the
 player offers to help. The requester must be in a guild; only Who results with
 a readable matching guild are contacted. Turn it off to search more broadly.
-Helpers still need to opt in and meet the solo, outside-instance and
-out-of-combat rules.
+Helpers still need to opt in and be solo.
 
 This is experimental: one in-game test completed the leadership transfer and
 group departure, but an earlier background Who search timed out for an
@@ -95,6 +98,8 @@ When **Hide chat buttons** is enabled, scrolling controls still show while a win
 On the Chat Tabs settings page, optionally hide each chat window's tab until the cursor is over that window or its tab. You can also hide the chat input box while it is not focused; it appears when you start typing and hides again when focus leaves. Focused input stays fully visible while typing. **Hide chat buttons** separately hides and disables the standard chat menu, channel, voice, quick join and scrolling controls until turned off. These options are off by default; addon-provided buttons are not included. The **Chat message font** and **Chat message font size** controls affect messages in active chat windows, not tab labels. Font defaults to each window's original font. To change message size, enable **Use custom chat message font size** (off by default) and adjust the slider; turning it off restores each window's size from when the override was enabled. With size override off, changes made in the game remain in effect even if a custom font is selected. Font and size are restored to their pre-override values when disabled during the current session. Previously saved font selections now apply to chat messages, while the size override remains off until enabled.
 
 `/saboton chattabs` toggles tab hiding, `/saboton chattabs enable|disable` sets it explicitly, and `/saboton chattabs status` reports the tab-hiding setting. Use `/saboton chattabs font <default|friz|arial|morpheus|skurri>` and `/saboton chattabs size <8-24|default>` to change message appearance, including when native Settings is unavailable. The feature has had basic in-game testing on Forever; not every chat configuration or addon interaction has been verified.
+
+To stop the entire module, turn off **Chat Tabs** under Options > Modules or use `/saboton modules chattabs off`. Its polling and focus hooks stop immediately; reload for a complete shutdown. Secret input-focus values are not tested as booleans: the input is kept visible and a warning is printed.
 
 ### Miss Alerts (`missalerts`) - experimental
 
@@ -154,6 +159,8 @@ Nameplate unit tokens are read from `namePlateUnitToken`, then `UnitFrame.unit` 
 For groups without a tank, turn off **Guess a tank when no group tank is assigned** in Options or toggle `/saboton tanktarget guess`. This stops the threat-holder, recent-threat and only-tank-capable-class guesses, so a DPS Warrior, Paladin or Druid is not automatically marked as a tank. Manual selection, assigned TANK roles (including cached roles), main-tank assignments and the separate solo-pet setting still work. The option is saved and defaults on to preserve existing behavior. With no detected tank, current-target-only threat is hidden; the separate all-nameplate threat option still works.
 
 When a tank is detected, an optional label shows **your threat on your current target**, for example `Threat 75%`, even if the tank targets another enemy or has no target. Tank initials belong to the separate shield, not this percentage. Enable **Show threat on all nameplates** (saved, off by default) to query each visible plate's own mob, even without a detected tank. The master threat toggle and hostile-only filter still apply. Both modes require a living, attackable unit: `UnitCanAttack` and `UnitIsDeadOrGhost` suppress labels on interactable objects, friendly units, and corpses without comparing restricted health values. Missing unit tokens or unknown eligibility hide the label; unavailable threat on an eligible unit still shows gray `?`, never a copy of your current target's percentage. Secret eligibility uses separate native visibility gates, preserving the tank's threat/lead selection; unsupported or rejected checks hide the label and report the error. This filter affects threat labels, not tank shields or the forced-shield diagnostic. By default, non-tanks see scaled threat (100% means pulling aggro): green below 50%, yellow from 50% through 80%, red above 80%. Raw mode instead compares your threat with the current aggro holder. Readable, confirmed DPS aggro shows red `AGGRO`; when the aggro flag is secret, the percentage remains displayed without guessing.
+
+**Nameplate threat position** selects the original position above the shield (default) or a top, bottom, side, or center position relative to the health bar. If no bar is found, the plate is used instead. **Show movable current-target threat** adds a separate, off-by-default label that works without a nameplate or detected tank and uses the same threat and hostility filters. Unlock its position in Options to drag the label or its idle preview out of combat, then click **Lock**; unlock it again in Options. Alt-drag also works while locked. The position and settings are saved, subject to Forever's SavedVariables limitation.
 
 For rendering diagnostics, `/saboton tanktarget testshields` forces a shield labeled `TEST` on every enumerated nameplate. It bypasses tank detection, target matching, unit-token requirements, and hostile filtering, and suppresses threat labels during the test. The module must remain enabled. Run the command again to restore normal display; this diagnostic resets on reload and is not saved. If only your current target renders a forced shield, the remaining problem is in rendering/plate enumeration rather than tank matching.
 
@@ -217,6 +224,8 @@ For troubleshooting, enable `/saboton spyenhancement debug` on both clients **be
 
 ### Options (`options`)
 
+Each module settings page starts with its separate **Enable ... module (reload required)** switch, above a divider; this controls the whole module, not just an individual feature. Disabled modules retain their page's switch for re-enabling. The **Modules** overview also lists every feature module, including the minimap button and diagnostic probe. All modules remain enabled by default, independently of their feature-specific toggles. Changes require a UI reload to fully take effect; Chat Tabs also stops immediately when switched off. Disabled modules do not initialize or accept their feature commands after reload, and their settings are retained for re-enabling. The options UI remains available. Use `/saboton options modules` to open the overview, `/saboton options chattabs` for Chat Tabs, or `/saboton modules <module> on|off|status` (for example `chattabs` or `missalerts`). Saved module switches share the SavedVariables limitation described below.
+
 **Moving trackers and alert text:** Alt + left-drag moves visible Gathering Timer, Mob Spawn Timer and Party Cooldowns windows out of combat, without changing their position locks. Ordinary left-drag still requires unlocking; unlock idle timers to show their placeholders. For Extra Attack and Miss Alerts, use **Show / hide text anchor** in their Settings subpages, the fallback Options positioning buttons, or `/saboton extraattack move` / `/saboton missalerts move`. Alt-drag the stationary anchor to choose the animation's starting point; toggle it again to hide it. Positions persist using the existing settings, including the text sliders' bounds and 10-unit grid; the positioning overlay is session-only and does not enable alerts. Blizzard chat windows, nameplate marks and minimap-button movement are unchanged.
 
 When Blizzard's Settings API is available, configurable modules use native controls under Game Menu > Options > AddOns > Saboton Essentials. The main Saboton Essentials page contains the minimap-button and Wowhead creature-menu toggles; configurable modules, including Chat Tabs, have subpages. Dependent controls gray out when unavailable without losing their saved values. Without that API, `/saboton options` and the minimap button open a smaller panel with general toggles, Extra Attack text sliders, and launchers for Spy sync, the mob timer, and the Miss Alerts spell manager; use slash commands for other settings.
@@ -258,6 +267,7 @@ For contributors, the [settings lifecycle](docs/SETTINGS_LIFECYCLE.md) describes
 All commands go through `/saboton <module> <command>`.
 
 - `/saboton help` - list available modules
+- `/saboton options modules` / `/saboton modules <module> on|off|status` - manage module switches; reload after changing them
 - `/saboton autoghetto go` / `cancel` - search for a helper / stop the current search
 - `/saboton autoghetto on` / `off` - opt in or out as a helper
 - `/saboton autoghetto debug on` / `debug off` - enable or disable session-only diagnostic chat

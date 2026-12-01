@@ -286,4 +286,24 @@ local count = #addon.messages
 driver.scripts.OnUpdate(driver, 0.1)
 assert(#addon.messages == count, "repeated font failures do not spam chat")
 
+local secretFocus = {}
+function issecretvalue(value) return value == secretFocus end
+ChatFrame1EditBox.focused = secretFocus
+options[2].set(true)
+assert(ChatFrame1EditBox.alpha == 1 and addon.messages[#addon.messages]:find("focus is secret", 1, true),
+    "secret focus keeps the input visible and reports the limitation")
+count = #addon.messages
+driver.scripts.OnUpdate(driver, 0.1)
+assert(#addon.messages == count, "secret focus warnings must not repeat")
+ChatFrame1EditBox.HasFocus = function() error("disabled module queried focus") end
+module:OnDisable()
+assert(not driver.scripts.OnUpdate, "disabling the module removes its polling script")
+ChatFrame1EditBox.alpha = 0.4
+ChatFrame1EditBox.hooks.OnEditFocusGained()
+ChatFrame1EditBox.hooks.OnEditFocusLost()
+assert(ChatFrame1EditBox.alpha == 0.4, "disabled focus hooks leave the edit box alone")
+options[2].set(false)
+options[1].set(false)
+assert(ChatFrame1EditBox.alpha == 0.4, "settings changes do not restart a disabled module")
+
 print("Chat tab tests passed")

@@ -23,9 +23,13 @@ function CreateFrame(kind, _, parent)
     function frame:SetShown(value) if value then self:Show() else self:Hide() end end
     function frame:CreateFontString()
         local text = {}
+        local owner = self
         for _, method in ipairs({ "SetPoint", "SetWidth", "SetHeight", "SetJustifyH", "SetJustifyV" }) do text[method] = noop end
-        function text:SetText(value) self.text = value end
+        function text:SetText(value) self.text = value owner.label = value end
         return text
+    end
+    function frame:CreateTexture()
+        return { SetPoint = noop, SetHeight = noop, SetColorTexture = noop }
     end
     frames[#frames + 1] = frame
     return frame
@@ -105,6 +109,10 @@ local function run(modern)
     }
     if not modern then
         addon.modules.extraattack = { GetOptionsSchema = function() return { options = {} } end }
+        local moduleEnabled = true
+        function addon.IsModuleEnabled() return moduleEnabled end
+        function addon.IsModuleActive() return true end
+        function addon.SetModuleEnabled(_, value) moduleEnabled = value end
     end
     assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
     module:OnEnable()
@@ -130,6 +138,16 @@ local function run(modern)
     else
         assert(module.spyWindow:IsShown())
         panel = module.spyWindow.dashboard
+        local master
+        for _, frame in ipairs(frames) do
+            if frame.label == "Enable Spy Enhancement module (reload required)" then master = frame end
+        end
+        assert(master and master.checked, "fallback Spy page must lead with its module switch")
+        master.checked = false
+        master.scripts.OnClick(master)
+        assert(not addon.IsModuleEnabled("spyenhancement"), "Spy master switch updates the module setting")
+        master.checked = true
+        master.scripts.OnClick(master)
     end
     assert(panel.sync.enabled and not panel.cancel.enabled)
     assert(not panel.includeSuspected:GetChecked(), "legacy cleanup must default off")

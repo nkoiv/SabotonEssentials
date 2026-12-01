@@ -9,13 +9,25 @@ local nameplateBars = addon.NameplateBars
 
 local DEBUG = false
 local forceShields = false
+local threatPosition
 
 function TankTarget:GetPersistentState()
-    return { debug = DEBUG }
+    return { debug = DEBUG, threatPosition = threatPosition }
 end
 
 function TankTarget:LoadPersistentState(state)
-    if type(state) == "table" and type(state.debug) == "boolean" then DEBUG = state.debug end
+    if type(state) ~= "table" then return end
+    if type(state.debug) == "boolean" then DEBUG = state.debug end
+    local position = state.threatPosition
+    if type(position) == "table" and type(position.x) == "number" and type(position.y) == "number"
+        and position.x == position.x and position.y == position.y
+        and math.abs(position.x) <= 10000 and math.abs(position.y) <= 10000 then
+        threatPosition = { x = position.x, y = position.y }
+        if self.threatFrame then
+            self.threatFrame:ClearAllPoints()
+            self.threatFrame:SetPoint("CENTER", UIParent, "CENTER", position.x, position.y)
+        end
+    end
 end
 
 local options = {
@@ -26,6 +38,9 @@ local options = {
     markSize = 20,
     showThreat = true,
     allThreat = false,
+    threatAnchor = "shield",
+    movableThreat = false,
+    threatLocked = true,
     threatMode = "scaled",
     threatLow = 50,
     threatHigh = 80,
@@ -61,6 +76,24 @@ local TANK_CLASSES = { WARRIOR = true, PALADIN = true, DRUID = true }
 
 local SHIELD_ATLASES = { "groupfinder-icon-role-large-tank", "UI-LFG-RoleIcon-Tank", "roleicon-tank" }
 local SHIELD_FALLBACK_TEXTURE = "Interface\\LFGFrame\\UI-LFG-ICON-ROLES"
+
+local THREAT_ANCHORS = {
+    shield = { label = "Above shield" },
+    TOPLEFT = { label = "Top left", point = "BOTTOMLEFT", relative = "TOPLEFT", y = 2 },
+    TOP = { label = "Top", point = "BOTTOM", relative = "TOP", y = 2 },
+    TOPRIGHT = { label = "Top right", point = "BOTTOMRIGHT", relative = "TOPRIGHT", y = 2 },
+    LEFT = { label = "Left", point = "RIGHT", relative = "LEFT", x = -2 },
+    CENTER = { label = "Center", point = "CENTER", relative = "CENTER" },
+    RIGHT = { label = "Right", point = "LEFT", relative = "RIGHT", x = 2 },
+    BOTTOMLEFT = { label = "Bottom left", point = "TOPLEFT", relative = "BOTTOMLEFT", y = -2 },
+    BOTTOM = { label = "Bottom", point = "TOP", relative = "BOTTOM", y = -2 },
+    BOTTOMRIGHT = { label = "Bottom right", point = "TOPRIGHT", relative = "BOTTOMRIGHT", y = -2 },
+}
+local THREAT_ANCHOR_CHOICES = {}
+for _, key in ipairs({ "shield", "TOPLEFT", "TOP", "TOPRIGHT", "LEFT", "CENTER", "RIGHT",
+    "BOTTOMLEFT", "BOTTOM", "BOTTOMRIGHT" }) do
+    THREAT_ANCHOR_CHOICES[#THREAT_ANCHOR_CHOICES + 1] = { value = key, label = THREAT_ANCHORS[key].label }
+end
 
 local function isSecret(value)
     return issecretvalue and issecretvalue(value)
@@ -473,6 +506,19 @@ local function refreshMark(mark, shared)
         end
         mark.anchorBar, mark.anchored = bar, true
     end
+    if mark.threatAnchor ~= options.threatAnchor or mark.threatAnchorBar ~= bar then
+        local anchor = THREAT_ANCHORS[options.threatAnchor]
+        for _, key in ipairs({ "threatText", "leadText" }) do
+            local text = mark[key]
+            text:ClearAllPoints()
+            if options.threatAnchor == "shield" then
+                text:SetPoint("BOTTOM", mark, "TOP", 0, 2)
+            else
+                text:SetPoint(anchor.point, bar or plate, anchor.relative, anchor.x or 0, anchor.y or 0)
+            end
+        end
+        mark.threatAnchor, mark.threatAnchorBar = options.threatAnchor, bar
+    end
 
     mark.tex:SetVertexColor(1, 1, 1)
     if shared then
@@ -501,6 +547,7 @@ local function hideAllMarks()
 end
 
 local function getPlateForUnit(unit)
+    if not (C_NamePlate and C_NamePlate.GetNamePlateForUnit) then return nil end
     local ok, plate = pcall(C_NamePlate.GetNamePlateForUnit, unit)
     if ok then return plate end
     return nil
@@ -550,6 +597,40 @@ local function filterHostile(mark, unit)
         end
     elseif enemy ~= true then
         mark:Hide()
+    end
+end
+
+local function refreshMovableThreat(playerTank)
+    local frame = TankTarget.threatFrame
+    if not frame then return end
+    if not options.enabled or not options.showThreat or not options.movableThreat then
+        frame:Hide()
+        return
+    end
+    local ok, exists = pcall(UnitExists, "target")
+    if not ok then
+        reportError("target existence", exists)
+        exists = nil
+    end
+    local hasTarget = isSecret(exists) or exists == true
+    frame:SetAlpha(1)
+    frame.preview:SetShown(not options.threatLocked and not hasTarget)
+    frame.background:SetShown(not options.threatLocked)
+    frame.lockButton:SetShown(not options.threatLocked)
+    if hasTarget then
+        local gated, err = pcall(setThreatGate, frame.targetGate, exists, false)
+        if not gated then
+            frame.targetGate:Hide()
+            reportError("target existence", err)
+        end
+        frame.hostilityGate:SetAlpha(1)
+        frame.hostilityGate:Show()
+        refreshThreat(frame, true, playerTank, "target")
+        frame:Show()
+        filterHostile(frame.hostilityGate, "target")
+    else
+        refreshThreat(frame, false, playerTank, nil)
+        frame:SetShown(not options.threatLocked)
     end
 end
 
@@ -617,11 +698,11 @@ end
 
 local function update()
     if not options.enabled then return end
-    if not (C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlateForUnit) then return end
-    local ok, plates = pcall(C_NamePlate.GetNamePlates)
-    if not ok or type(plates) ~= "table" then return end
-
     if forceShields then
+        if TankTarget.threatFrame then TankTarget.threatFrame:Hide() end
+        if not (C_NamePlate and C_NamePlate.GetNamePlates) then return end
+        local ok, plates = pcall(C_NamePlate.GetNamePlates)
+        if not ok or type(plates) ~= "table" then return end
         for _, plate in ipairs(plates) do
             local mark = getMark(plate)
             refreshMark(mark, false)
@@ -636,7 +717,6 @@ local function update()
         end
         return
     end
-
     local tanks = groupTanks()
     local targets = {}
     local playerTank = false
@@ -661,6 +741,10 @@ local function update()
         end
     end
     playerTank = playerTank or playerTankRole
+    refreshMovableThreat(playerTank)
+    if not (C_NamePlate and C_NamePlate.GetNamePlates and C_NamePlate.GetNamePlateForUnit) then return end
+    local ok, plates = pcall(C_NamePlate.GetNamePlates)
+    if not ok or type(plates) ~= "table" then return end
     local myPlate = getPlateForUnit("target")
     for _, target in ipairs(targets) do
         if not target.plate and myPlate then
@@ -770,6 +854,13 @@ local function setInferGroupTank(value)
     safeUpdate()
 end
 
+local function setThreatLocked(value)
+    if type(value) ~= "boolean" then return end
+    options.threatLocked = value
+    if TankTarget.threatFrame then addon.TimerBars.RefreshMovable(TankTarget.threatFrame) end
+    safeUpdate()
+end
+
 local function printStatus()
     addon.Print("Tank target marks: " .. (options.enabled and "ON" or "off"))
     addon.Print("Forced shield diagnostic (session only): " .. (forceShields and "ON" or "off"))
@@ -779,6 +870,8 @@ local function printStatus()
     addon.Print("Mark size: " .. tostring(options.markSize))
     addon.Print("Threat text: " .. (options.showThreat and "ON" or "off") .. " (" .. options.threatMode .. ")")
     addon.Print("Threat on all nameplates: " .. (options.allThreat and "ON" or "off"))
+    addon.Print("Threat anchor: " .. options.threatAnchor .. "; movable target threat: "
+        .. (options.movableThreat and "ON" or "off") .. (options.threatLocked and " (locked)" or " (unlocked)"))
     addon.Print("Threat thresholds: " .. options.threatLow .. "/" .. options.threatHigh
         .. "%; tank lead: " .. options.tankThreatLow .. "/" .. options.tankThreatHigh .. "%.")
     addon.Print("Manually picked tank: " .. (pickedTankName or "none"))
@@ -846,7 +939,12 @@ function TankTarget:GetOptionsSchema()
                 get = function() return options.enabled end,
                 set = function(value)
                     options.enabled = value
-                    if not value then hideAllMarks() end
+                    if not value then
+                        hideAllMarks()
+                        if TankTarget.threatFrame then TankTarget.threatFrame:Hide() end
+                    else
+                        safeUpdate()
+                    end
                 end,
             },
             {
@@ -902,7 +1000,7 @@ function TankTarget:GetOptionsSchema()
                 tooltip = "Show Threat 75% on your current target when a tank is detected, or on every plate with Show threat on all nameplates. Confirmed DPS aggro shows AGGRO; tanks holding aggro see Lead 140%. Unknown values show ?. Tank initials belong to the shield, not this percentage. Threat is never cached.",
                 default = true,
                 get = function() return options.showThreat end,
-                set = function(value) options.showThreat = value end,
+                set = function(value) options.showThreat = value safeUpdate() end,
             },
             {
                 type = "checkbox", key = "allThreat", label = "Show threat on all nameplates",
@@ -914,6 +1012,39 @@ function TankTarget:GetOptionsSchema()
                     options.allThreat = value
                     safeUpdate()
                 end,
+            },
+            {
+                type = "dropdown", key = "threatAnchor", label = "Nameplate threat position",
+                section = "Threat", dependsOn = "showThreat",
+                tooltip = "Position nameplate threat relative to the health bar, or use the original position above the shield. Falls back to the plate when no health bar is found.",
+                default = "shield", choices = THREAT_ANCHOR_CHOICES,
+                get = function() return options.threatAnchor end,
+                set = function(value)
+                    if type(value) ~= "string" or not THREAT_ANCHORS[value] then
+                        addon.Print("Invalid nameplate threat position.")
+                        return
+                    end
+                    options.threatAnchor = value
+                    safeUpdate()
+                end,
+            },
+            {
+                type = "checkbox", key = "movableThreat", label = "Show movable current-target threat",
+                section = "Threat", dependsOn = "showThreat", default = false,
+                tooltip = "Show a separate current-target threat label even without a nameplate or detected tank. Uses the same threat and hostile filters.",
+                get = function() return options.movableThreat end,
+                set = function(value)
+                    if type(value) ~= "boolean" then return end
+                    options.movableThreat = value
+                    safeUpdate()
+                end,
+            },
+            {
+                type = "checkbox", key = "threatLocked", label = "Lock movable threat position",
+                section = "Threat", dependsOn = "movableThreat", default = true,
+                tooltip = "Unlock to drag the preview or label out of combat. Use its Lock button to lock it again. Alt-drag also works while locked.",
+                get = function() return options.threatLocked end,
+                set = setThreatLocked,
             },
             {
                 type = "dropdown", key = "threatMode", label = "DPS threat percentage",
@@ -944,6 +1075,41 @@ end
 
 function TankTarget:OnEnable()
     self.frame = CreateFrame("Frame")
+    local frame = CreateFrame("Frame", nil, UIParent)
+    self.threatFrame = frame
+    frame:SetSize(150, 26)
+    frame:SetPoint("CENTER", UIParent, "CENTER", 0, -180)
+    frame:SetFrameStrata("MEDIUM")
+    frame.background = frame:CreateTexture(nil, "BACKGROUND")
+    frame.background:SetAllPoints(frame)
+    frame.background:SetColorTexture(0.1, 0.3, 0.5, 0.8)
+    frame.preview = frame:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+    frame.preview:SetPoint("CENTER", frame, "CENTER", 0, 0)
+    frame.preview:SetText("Threat - drag")
+    frame.targetGate = CreateFrame("Frame", nil, frame)
+    frame.targetGate:SetAllPoints(frame)
+    frame.hostilityGate = CreateFrame("Frame", nil, frame.targetGate)
+    frame.hostilityGate:SetAllPoints(frame)
+    frame.threatAttackable = CreateFrame("Frame", nil, frame.hostilityGate)
+    frame.threatAttackable:SetAllPoints(frame)
+    frame.threatAlive = CreateFrame("Frame", nil, frame.threatAttackable)
+    frame.threatAlive:SetAllPoints(frame)
+    for _, key in ipairs({ "threatText", "leadText" }) do
+        frame[key] = frame.threatAlive:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        frame[key]:SetPoint("CENTER", frame, "CENTER", 0, 0)
+        frame[key]:Hide()
+    end
+    frame.lockButton = CreateFrame("Button", nil, frame, "UIPanelButtonTemplate")
+    frame.lockButton:SetSize(45, 22)
+    frame.lockButton:SetPoint("LEFT", frame, "RIGHT", 2, 0)
+    frame.lockButton:SetText("Lock")
+    frame.lockButton:SetScript("OnClick", function()
+        setThreatLocked(true)
+        if addon.SaveSettings then addon.SaveSettings() end
+    end)
+    addon.TimerBars.MakeMovable(frame, function() return options.threatLocked end,
+        function(x, y) threatPosition = { x = x, y = y } end)
+    frame:Hide()
     local events = {
         "PLAYER_TARGET_CHANGED", "UNIT_TARGET", "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED",
         "GROUP_ROSTER_UPDATE", "PLAYER_ROLES_ASSIGNED", "PLAYER_ENTERING_WORLD", "UNIT_PET",
@@ -975,7 +1141,12 @@ function TankTarget:HandleCommand(message)
         safeUpdate()
     elseif command == "enable" then
         options.enabled = not options.enabled
-        if not options.enabled then hideAllMarks() end
+        if not options.enabled then
+            hideAllMarks()
+            if self.threatFrame then self.threatFrame:Hide() end
+        else
+            safeUpdate()
+        end
         addon.Print("Tank target marks " .. (options.enabled and "enabled" or "disabled") .. ".")
     elseif command == "pet" then
         options.petSoloTank = not options.petSoloTank

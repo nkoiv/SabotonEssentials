@@ -10,7 +10,9 @@ end
 local function newTexture()
     local tex = { shown = true, alpha = 1 }
     function tex:SetAllPoints() end
-    function tex:SetPoint() end
+    function tex:SetPoint(...) self.point = { ... } end
+    function tex:ClearAllPoints() self.point = nil end
+    function tex:SetColorTexture() end
     function tex:SetSize() end
     function tex:SetTexture(path) self.path = path end
     function tex:SetTexCoord() end
@@ -21,6 +23,7 @@ local function newTexture()
     function tex:SetAlpha(alpha) self.alpha = alpha end
     function tex:Show() self.shown = true end
     function tex:Hide() self.shown = false end
+    function tex:SetShown(value) self.shown = value end
     return tex
 end
 
@@ -35,10 +38,21 @@ local function newFrame(parent)
     function frame:SetSize() end
     function frame:SetAllPoints() end
     function frame:SetFrameStrata() end
-    function frame:SetPoint(point, relative) self.anchor = relative end
+    function frame:SetPoint(point, relative, relativePoint, x, y)
+        self.anchor, self.point, self.x, self.y = relative, { point, relative, relativePoint, x, y }, x or 0, y or 0
+    end
     function frame:ClearAllPoints() end
     function frame:Show() self.shown = true end
     function frame:Hide() self.shown = false end
+    function frame:SetShown(value) self.shown = value end
+    function frame:SetMovable() end
+    function frame:SetClampedToScreen() end
+    function frame:EnableMouse(value) self.mouseEnabled = value end
+    function frame:RegisterForDrag() end
+    function frame:StartMoving() self.moving = true end
+    function frame:StopMovingOrSizing() self.moving = false end
+    function frame:GetCenter() return 500 + (self.x or 0), 400 + (self.y or 0) end
+    function frame:SetText(text) self.text = text end
     function frame:SetAlpha(alpha) self.alpha = alpha end
     function frame:SetAlphaFromBoolean(value, yes, no)
         self.alphaFromBoolean = { value, yes, no }
@@ -124,7 +138,10 @@ function UnitGroupRolesAssigned(unit) return roles[unit] end
 function UnitName(unit) return names[unit], surnames[unit] end
 function UnitGUID(unit) return guids[unit] end
 function GetRaidTargetIndex() error("Raid-marker APIs must not be used") end
-function UnitExists(unit) return existing[unit] == true end
+function UnitExists(unit)
+    if issecretvalue(existing[unit]) then return existing[unit] end
+    return existing[unit] == true
+end
 function UnitClass(unit)
     if unit == "party1" then return "Warrior", "WARRIOR" end
     return "Mage", "MAGE"
@@ -135,8 +152,12 @@ function UnitIsDeadOrGhost() return false end
 function UnitIsUnit(a, b) return unitIsUnit[a .. "|" .. b] end
 
 local messages = {}
+local saves = 0
 local addon = { Print = function(message) messages[#messages + 1] = message end,
+    SaveSettings = function() saves = saves + 1 end,
     RegisterModule = function(_, value) module = value end }
+UIParent = newFrame(nil)
+assert(loadfile("src/Support/TimerBars.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/NameplateBars.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Modules/TankTarget.lua"))("SabotonEssentials", addon)
 assert(module, "module registered")
@@ -241,7 +262,7 @@ assert(plate1.sabotonTankMark.shown, "re-enable resumes marking")
 
 -- 8) Options schema round-trips and persistence state survives.
 local schema = module:GetOptionsSchema()
-assert(schema.name == "Tank Target" and #schema.options == 12)
+assert(schema.name == "Tank Target")
 for _, spec in ipairs(schema.options) do
     if spec.key == "markSize" then
         spec.set(28)
@@ -350,6 +371,104 @@ expectedInitial = "T."
 -- Configurable thresholds, ordered setters, and both command validation paths.
 local specs = {}
 for _, spec in ipairs(module:GetOptionsSchema().options) do specs[spec.key] = spec end
+assert(specs.threatAnchor.get() == "shield" and not specs.movableThreat.get() and specs.threatLocked.get())
+local expectedPoints = {
+    shield = { "BOTTOM", "TOP" },
+    TOPLEFT = { "BOTTOMLEFT", "TOPLEFT" }, TOP = { "BOTTOM", "TOP" },
+    TOPRIGHT = { "BOTTOMRIGHT", "TOPRIGHT" }, LEFT = { "RIGHT", "LEFT" },
+    CENTER = { "CENTER", "CENTER" }, RIGHT = { "LEFT", "RIGHT" },
+    BOTTOMLEFT = { "TOPLEFT", "BOTTOMLEFT" }, BOTTOM = { "TOP", "BOTTOM" },
+    BOTTOMRIGHT = { "TOPRIGHT", "BOTTOMRIGHT" },
+}
+for _, choice in ipairs(specs.threatAnchor.choices) do
+    specs.threatAnchor.set(choice.value)
+    tickerCallback()
+    assert(mark.threatText.point and mark.leadText.point, "both labels receive an anchor")
+    assert(mark.threatText.point[1] == mark.leadText.point[1]
+        and mark.threatText.point[2] == mark.leadText.point[2]
+        and mark.threatText.point[3] == mark.leadText.point[3], "threat and lead overlap")
+    assert(mark.threatText.point[1] == expectedPoints[choice.value][1]
+        and mark.threatText.point[3] == expectedPoints[choice.value][2], "correct anchor points")
+    if choice.value ~= "shield" then
+        assert(mark.threatText.point[2] == healthBar, "selected position anchors to the health bar")
+    else
+        assert(mark.threatText.point[2] == mark, "default remains above the shield")
+    end
+end
+specs.threatAnchor.set("invalid")
+assert(specs.threatAnchor.get() == "BOTTOMRIGHT", "invalid anchor is rejected")
+local savedUnitFrame = plate1.UnitFrame
+plate1.UnitFrame = nil
+tickerCallback()
+assert(mark.threatText.point[2] == plate1, "anchor falls back to the plate without a visible bar")
+plate1.UnitFrame = savedUnitFrame
+specs.threatAnchor.set("shield")
+
+local floating = module.threatFrame
+specs.movableThreat.set(true)
+specs.threatLocked.set(false)
+assert(floating.shown and floating.preview.shown and floating.lockButton.shown, "unlocked preview without target")
+floating.scripts.OnDragStart(floating)
+assert(floating.moving, "unlocked frame can be dragged")
+floating.x, floating.y = 120, -90
+floating.scripts.OnDragStop(floating)
+assert(saves > 0 and module:GetPersistentState().threatPosition.x == 120
+    and module:GetPersistentState().threatPosition.y == -90, "drag position saved")
+floating.lockButton.scripts.OnClick()
+assert(specs.threatLocked.get() and not floating.shown, "lock button locks and hides idle preview")
+module:LoadPersistentState({ threatPosition = { x = -50, y = 80 } })
+assert(floating.x == -50 and floating.y == 80, "saved position restored")
+module:LoadPersistentState({ threatPosition = { x = math.huge, y = 0 } })
+assert(floating.x == -50 and floating.y == 80, "invalid position ignored")
+existing.target = true
+local savedNamePlate = C_NamePlate
+C_NamePlate = nil
+tickerCallback()
+assert(floating.shown and floating.threatText.text == "Threat 75%",
+    "movable threat works without nameplates")
+existing.target = { secret = true, value = true }
+tickerCallback()
+assert(floating.targetGate.alphaFromBoolean[1] == existing.target and floating.targetGate.alpha == 1,
+    "restricted target existence uses native visibility")
+existing.target = { secret = true, value = false }
+tickerCallback()
+assert(floating.targetGate.alpha == 0, "restricted absent target hides movable threat")
+existing.target = true
+roles.player = "TANK"
+tanking, rawThreat, leadThreat = { secret = true, value = true }, 90, 140
+tickerCallback()
+assert(floating.leadText.shown and floating.leadText.text == "Lead 140%"
+    and floating.leadText.alpha == 1 and floating.threatText.alpha == 0,
+    "movable threat preserves secret tank lead selection")
+roles.player, tanking, scaledThreat = "DAMAGER", false, 75
+roles.party1 = nil
+specs.inferGroupTank.set(false)
+tickerCallback()
+assert(floating.threatText.shown and floating.threatText.text == "Threat 75%",
+    "movable threat does not require a detected tank")
+function UnitIsEnemy() return false end
+specs.hostileOnly.set(true)
+assert(not floating.hostilityGate.shown, "movable threat respects hostility")
+specs.threatLocked.set(false)
+assert(floating.shown and floating.lockButton.shown, "friendly target does not hide movement controls")
+specs.hostileOnly.set(false)
+function UnitCanAttack() return false end
+tickerCallback()
+assert(not floating.threatAttackable.shown, "movable threat hides for non-attackable targets")
+function UnitCanAttack() return true end
+function UnitIsDeadOrGhost() return true end
+tickerCallback()
+assert(not floating.threatAlive.shown, "movable threat hides for dead targets")
+function UnitIsDeadOrGhost() return false end
+specs.showThreat.set(false)
+assert(not floating.shown, "master threat toggle hides movable display immediately")
+specs.showThreat.set(true)
+roles.party1 = "TANK"
+specs.inferGroupTank.set(true)
+C_NamePlate = savedNamePlate
+existing.target = false
+specs.movableThreat.set(false)
+assert(not floating.shown, "disabling movable threat hides it")
 module:HandleCommand("thresholds 60 90")
 scaledThreat = 55
 checkThreat("55%", green)

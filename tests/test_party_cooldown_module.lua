@@ -15,7 +15,8 @@ local methods = {}
 for _, name in ipairs({ "SetHeight", "SetWidth", "ClearAllPoints", "SetAllPoints", "SetFrameLevel",
     "SetMinMaxValues", "SetStatusBarTexture", "SetOrientation", "SetColorTexture", "SetDrawLayer",
     "SetMovable", "SetClampedToScreen", "RegisterForDrag", "StopMovingOrSizing", "SetFrameStrata",
-    "SetBackdrop", "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "SetJustifyH", "SetJustifyV", "SetWordWrap" }) do methods[name] = noop end
+    "SetBackdrop", "SetValueStep", "SetObeyStepOnDrag", "SetThumbTexture", "SetJustifyH", "SetJustifyV", "SetWordWrap",
+    "SetHitRectInsets" }) do methods[name] = noop end
 function methods:SetPoint(...) self.point = { ... } local _, _, _, x, y = ... self.x, self.y = x, y end
 function methods:SetSize(w, h) self.width, self.height = w, h end
 function methods:GetCenter() return 500 + (self.x or 0), 400 + (self.y or 0) end

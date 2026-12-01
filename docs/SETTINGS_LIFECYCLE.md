@@ -1,16 +1,19 @@
 # Settings lifecycle
 
-This describes the current behavior of `src/Core.lua`; it is not a new
-persistence format. WoW owns the account-wide `SabotonEssentialsDB`
+This describes the current behavior of `src/Core.lua`. WoW owns the account-wide `SabotonEssentialsDB`
 SavedVariables and writes it on reload or normal logout. Client-specific
 limitations are documented in the README's Configuration section.
 
 ## Initialization and restore
 
 Modules register at file load time. When this addon receives `ADDON_LOADED`,
-Core calls `OnEnable` on non-options modules, restores settings, and finally
+Core reads `disabledModules` and calls `OnEnable` only on enabled non-options modules, restores settings, and finally
 enables the options UI. Module iteration uses `pairs`: do not rely on an order
 between modules within a phase.
+
+Switch changes apply after reload, except Chat Tabs also stops immediately.
+Inactive modules do not receive restore, `FinishRestore`, or command dispatch.
+The options UI and module switches remain available to re-enable them.
 
 For each module with a saved table, restore calls `LoadPersistentState` first
 when present, then iterates its current options schema in array order. It
@@ -22,7 +25,7 @@ values alone. A module without a saved table does not receive
 `LoadPersistentState`.
 
 After all modules have applied their saved values, Core allows saving and calls
-every module's `FinishRestore`, passing its saved `state` or `nil`. Modules may
+every active module's `FinishRestore`, passing its saved `state` or `nil`. Modules may
 use this phase for work that requires settings from all modules to be restored.
 The options UI starts afterward. Do not rely on the relative order of
 `FinishRestore` calls.
@@ -35,10 +38,14 @@ callback from overwriting the original database partway through restore.
 Saving is allowed during `FinishRestore`.
 
 Each save replaces the database with a version 1 snapshot of registered modules.
-Core calls each module's current `GetOptionsSchema` and saves non-transient
+Core calls each active module's current `GetOptionsSchema` and saves non-transient
 options that have a key and getter. It also saves `GetPersistentState()` as
 the module's `state`, if provided. Unknown modules and keys from a previous
-database are not copied forward. A module without a schema or persistent state
+database are not copied forward, except that an inactive registered module's
+complete prior settings are retained until it is active again. The separate
+`disabledModules` table stores true entries for disabled modules; legacy Spy
+data is retained while Spy Enhancement is inactive so it can still migrate.
+A module without a schema or persistent state
 is omitted. Schemas are rebuilt on each save and restore rather than cached,
 because some modules generate options dynamically.
 
