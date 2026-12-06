@@ -1,7 +1,7 @@
 # Settings lifecycle
 
 This describes the current behavior of `src/Core.lua`. WoW owns the account-wide `SabotonEssentialsDB`
-SavedVariables and writes it on reload or normal logout. Client-specific
+and per-character `SabotonEssentialsCharDB` SavedVariables and writes them on reload or normal logout. Client-specific
 limitations are documented in the README's Configuration section.
 
 ## Initialization and restore
@@ -10,6 +10,12 @@ Modules register at file load time. When this addon receives `ADDON_LOADED`,
 Core reads `disabledModules` and calls `OnEnable` only on enabled non-options modules, restores settings, and finally
 enables the options UI. Module iteration uses `pairs`: do not rely on an order
 between modules within a phase.
+
+Consumables settings and state are restored from the per-character database.
+If that character has no consumables table yet, Core initializes it from the
+legacy account-wide consumables snapshot, or an empty table if none exists.
+The legacy snapshot is retained for other characters to inherit. Module enable
+switches remain account-wide, and migration also occurs for inactive modules.
 
 Switch changes apply after reload, except Chat Tabs also stops immediately.
 Inactive modules do not receive restore, `FinishRestore`, or command dispatch.
@@ -40,7 +46,9 @@ Saving is allowed during `FinishRestore`.
 Each save replaces the database with a version 1 snapshot of registered modules.
 Core calls each active module's current `GetOptionsSchema` and saves non-transient
 options that have a key and getter. It also saves `GetPersistentState()` as
-the module's `state`, if provided. Unknown modules and keys from a previous
+the module's `state`, if provided. Consumables snapshots are instead saved in
+the per-character database; any legacy account-wide snapshot is left unchanged.
+Unknown modules and keys from a previous
 database are not copied forward, except that an inactive registered module's
 complete prior settings are retained until it is active again. The separate
 `disabledModules` table stores true entries for disabled modules; legacy Spy

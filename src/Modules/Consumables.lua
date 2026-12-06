@@ -1,7 +1,7 @@
 local _, addon = ...
 
 local Module = {}
-local enabled, locked, visibility, confirmation, hideUnavailable = true, true, "group", "flasks", false
+local enabled, locked, visibility, confirmation, hideUnavailable, hideBattlegrounds = true, true, "group", "flasks", false, true
 local position, frame, events, ticker, positionPending
 local buttons, selected, reported = {}, {}, {}
 local pendingLayout = false
@@ -281,6 +281,20 @@ local function showForGroup()
     return groupReadable and group == true
 end
 
+local function inBattleground()
+    if type(IsInInstance) ~= "function" then
+        notify("battleground status unavailable; bar visibility may be incorrect")
+        return false
+    end
+    local ok, inside, kind = pcall(IsInInstance)
+    if not ok or secret(inside) or secret(kind) or type(inside) ~= "boolean"
+        or (inside and type(kind) ~= "string") then
+        notify("battleground status unavailable; bar visibility may be incorrect")
+        return false
+    end
+    return inside and kind == "pvp"
+end
+
 local function updateButton(button, now)
     local entry = button.entry
     local state, remaining
@@ -461,7 +475,8 @@ layout = function()
     frame:SetSize(math.max(1, math.min(12, math.max(normal, protection))) * 42, math.max(1, rows) * 55)
     addon.TimerBars.RefreshMovable(frame.handle)
     frame.handle:SetShown(not locked)
-    frame:SetShown(enabled and (total > 0 or not locked) and (not locked or showForGroup()))
+    frame:SetShown(enabled and (total > 0 or not locked) and (not hideBattlegrounds or not inBattleground())
+        and (not locked or showForGroup()))
     render(now)
 end
 
@@ -477,12 +492,13 @@ end
 
 function Module:OnEnable()
     events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
         "PLAYER_REGEN_DISABLED", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }) do
         if not pcall(events.RegisterEvent, events, event) then notify("could not register " .. event) end
     end
     events:SetScript("OnEvent", function(_, event, unit)
-        if event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD" then
+        if event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
+            or event == "ZONE_CHANGED_NEW_AREA" then
             layout()
         elseif event ~= "UNIT_AURA" or (not secret(unit) and unit == "player") then
             update()
@@ -519,6 +535,11 @@ function Module:GetOptionsSchema()
               end
               notify("invalid visibility mode")
           end },
+        { type = "checkbox", key = "hideBattlegrounds", label = "Hide bar in battlegrounds", section = "General",
+          default = true, allowWhenDisabled = true, get = function() return hideBattlegrounds end, set = function(v)
+              if type(v) ~= "boolean" then notify("invalid battleground visibility setting") return end
+              hideBattlegrounds = v layout()
+          end, tooltip = "Hide the bar and its drag handle in battlegrounds. Changes in combat apply afterwards." },
         { type = "checkbox", key = "locked", label = "Lock bar position", section = "General", default = true,
           allowWhenDisabled = true, get = function() return locked end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid lock setting") return end

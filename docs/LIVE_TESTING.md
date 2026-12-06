@@ -42,6 +42,16 @@ defaults, commands, limitations and the full release procedure.
 
 ## Consumables
 
+- [ ] Enter and leave a battleground with the bar locked and unlocked; verify it
+      is hidden by default, including its drag handle, and returns afterward.
+      Disable the option and verify normal visibility in a battleground, then
+      reload and relog to check the per-character setting. Check transitions and
+      option changes in combat apply after combat ends; arenas remain unaffected.
+- [ ] On two characters, change tracked items, visibility, weapon items and bar
+      position independently. Reload and relog each character to verify their
+      own settings return. For an existing installation, verify each character
+      initially inherits the old account-wide settings, including when the
+      module is disabled, then keeps subsequent changes separate.
 - [ ] Open Manage consumables from native and fallback options. Check search,
       all category buttons and All/Tracked/In bags filters, scrolling and
       tooltips; owned items should be highlighted and sorted first. Move items

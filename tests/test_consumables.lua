@@ -1,4 +1,5 @@
 local now, inCombat, group, raid, secureExecution = 100, false, false, false, false
+local instanceType = "none"
 local auras, counts, enchants, frames, messages, tickers = {}, {}, {}, {}, {}, {}
 local secretValue = {}
 function issecretvalue(value) return value == secretValue end
@@ -6,6 +7,7 @@ function issecrettable(value) return value == secretValue end
 function InCombatLockdown() return inCombat and true or nil end
 function IsInGroup() return group end
 function IsInRaid() return raid end
+function IsInInstance() return instanceType ~= "none", instanceType end
 function IsAltKeyDown() return false end
 function GetTime() return now end
 
@@ -130,6 +132,7 @@ module:OnEnable()
 module:FinishRestore()
 assert(specs.visibility.get() == "group" and not specs.giants.get() and not module.frame,
     "defaults must not display unselected consumables")
+assert(specs.hideBattlegrounds.get(), "battlegrounds must be hidden by default")
 specs.hideUnavailable.set(true)
 specs.giants.set(true)
 assert(not module.frame, "an empty hidden-only selection must not create a bar")
@@ -153,6 +156,43 @@ assert(giants.icon.texture == 109206 and giants.border.blendMode == "ADD",
 assert(not module.frame.shown and giants.state == "missing" and giants.count.text == "3")
 group = true fire("GROUP_ROSTER_UPDATE")
 assert(module.frame.shown, "party must show the default group bar")
+instanceType = "pvp" fire("PLAYER_ENTERING_WORLD")
+assert(not module.frame.shown, "the default must hide the bar in battlegrounds")
+specs.locked.set(false)
+assert(not module.frame.shown, "unlocking must not override battleground hiding")
+specs.hideBattlegrounds.set(false)
+assert(module.frame.shown, "turning off battleground hiding must show the unlocked bar")
+specs.locked.set(true)
+assert(module.frame.shown, "turning off battleground hiding must respect normal group visibility")
+specs.hideBattlegrounds.set(true)
+assert(not module.frame.shown)
+instanceType = "party" fire("ZONE_CHANGED_NEW_AREA")
+assert(module.frame.shown, "leaving a battleground must restore normal visibility")
+instanceType = "arena" fire("PLAYER_ENTERING_WORLD")
+assert(module.frame.shown, "arena instances must not be treated as battlegrounds")
+inCombat = true
+instanceType = "pvp" fire("ZONE_CHANGED_NEW_AREA")
+assert(module.frame.shown, "entering a battleground in combat must defer protected visibility")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(not module.frame.shown, "the bar must hide after combat ends in a battleground")
+inCombat = true
+specs.hideBattlegrounds.set(false)
+assert(not module.frame.shown, "changing battleground visibility in combat must be deferred")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(module.frame.shown, "disabling battleground hiding must apply after combat")
+specs.hideBattlegrounds.set("invalid")
+assert(not specs.hideBattlegrounds.get(), "invalid battleground visibility values must be rejected")
+specs.hideBattlegrounds.set(true)
+inCombat = true
+instanceType = "none" fire("PLAYER_ENTERING_WORLD")
+assert(not module.frame.shown, "leaving a battleground in combat must defer showing the bar")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(module.frame.shown, "leaving a battleground must show the bar after combat")
+IsInInstance = function() return true, secretValue end
+fire("ZONE_CHANGED_NEW_AREA")
+assert(module.frame.shown and messages[#messages]:find("battleground status unavailable", 1, true),
+    "unreadable battleground status must warn and retain normal visibility")
+IsInInstance = function() return instanceType ~= "none", instanceType end
 auras[11405] = { expirationTime = 190 }
 fire("UNIT_AURA", "player")
 assert(giants.state == "active" and giants.timer.text == "1:30" and giants.icon.alpha == 0.5)

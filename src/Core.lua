@@ -17,6 +17,7 @@ local applyingSettings = false
 local disabledModules = {}
 local activeModules = {}
 local savedModules = {}
+local savedConsumables
 local initialized = false
 
 local function isActive(name)
@@ -93,10 +94,15 @@ function addon.SaveSettings()
         data.spyenhancement = SabotonEssentialsDB.spyenhancement
     end
     for name, values in pairs(savedModules) do
-        if addon.modules[name] and not isActive(name) then data.modules[name] = values end
+        if addon.modules[name] and (name == "consumables" or not isActive(name)) then
+            data.modules[name] = values
+        end
     end
     for name, module in pairs(addon.modules) do
-        if name == "options" or isActive(name) then
+        if name == "consumables" then
+            if isActive(name) then savedConsumables = snapshotModule(module) end
+            SabotonEssentialsCharDB = { consumables = savedConsumables }
+        elseif name == "options" or isActive(name) then
             data.modules[name] = snapshotModule(module)
         end
     end
@@ -110,7 +116,7 @@ function addon.ApplySettings(data)
     local modules = type(data.modules) == "table" and data.modules or {}
     savedModules = modules
     for name, module in pairs(addon.modules) do
-        local values = modules[name]
+        local values = name == "consumables" and savedConsumables or modules[name]
         if isActive(name) and type(values) == "table" then
             restoreModule(module, values)
         end
@@ -118,7 +124,7 @@ function addon.ApplySettings(data)
     applyingSettings = false
     persistenceReady = true
     for name, module in pairs(addon.modules) do
-        local values = modules[name]
+        local values = name == "consumables" and savedConsumables or modules[name]
         if isActive(name) and module.FinishRestore then
             module:FinishRestore(type(values) == "table" and values.state or nil)
         end
@@ -184,6 +190,12 @@ initFrame:SetScript("OnEvent", function(_, _, loadedAddonName)
 
     local data = type(SabotonEssentialsDB) == "table" and SabotonEssentialsDB or {}
     savedModules = type(data.modules) == "table" and data.modules or {}
+    if addon.modules.consumables then
+        local character = type(SabotonEssentialsCharDB) == "table" and SabotonEssentialsCharDB or {}
+        savedConsumables = type(character.consumables) == "table" and character.consumables
+            or type(savedModules.consumables) == "table" and savedModules.consumables or {}
+        SabotonEssentialsCharDB = { consumables = savedConsumables }
+    end
     if type(data.disabledModules) == "table" then
         for name, value in pairs(data.disabledModules) do
             if type(name) == "string" and name ~= "options" and value == true then

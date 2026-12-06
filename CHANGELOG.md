@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## [1.1.2-beta] - 2026-12-06
+
+- Hide the consumables bar in battlegrounds by default, with a per-character option to show it.
+- Save consumables settings and bar position per character, importing existing account-wide settings on each character's first login.
+
 ## [1.1.1-beta] - 2026-12-06
 
 - Add Lava Swim bar-color presets: original dark red, bright red, white and green, with outlined text and a contrasting jump marker. Color changes apply immediately and persist in settings.

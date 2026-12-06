@@ -88,13 +88,14 @@ local function fire(event, ...)
     harness.Fire(frames, event, ...)
 end
 
-local function session(saved)
+local function session(saved, characterSaved)
     frames, controls, messages = {}, {}, {}
     UIParent = setmetatable({ scripts = {}, events = {} }, { __index = methods })
     Minimap = setmetatable({ scripts = {}, events = {} }, { __index = methods })
     SlashCmdList = {}
     DEFAULT_CHAT_FRAME = { AddMessage = function(_, message) messages[#messages + 1] = message end }
     SabotonEssentialsDB = saved
+    SabotonEssentialsCharDB = characterSaved
     local addon = {}
     harness.LoadTOC("SabotonEssentials", addon)
     assert(addon.modules.mobprobe, "TOC loading must include the mob death probe")
@@ -193,6 +194,7 @@ assert(control("CONSUMABLES", "VISIBILITY").get() == "group" and not consumable(
     "consumables default to group visibility and no selected items")
 assert(control("CONSUMABLES", "CONFIRMATION").get() == "flasks", "flasks need confirmation by default")
 assert(not control("CONSUMABLES", "HIDEUNAVAILABLE").get(), "unavailable items are shown by default")
+assert(control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(), "battleground hiding defaults on")
 control("CONSUMABLES", "ENABLED").set(false)
 consumable(addon, "giants").set(true)
 consumable(addon, "firepower").set(true)
@@ -202,15 +204,81 @@ addon.SaveSettings()
 control("CONSUMABLES", "VISIBILITY").set("raid")
 control("CONSUMABLES", "CONFIRMATION").set("all")
 control("CONSUMABLES", "HIDEUNAVAILABLE").set(true)
+control("CONSUMABLES", "HIDEBATTLEGROUNDS").set(false)
+control("CONSUMABLES", "MAINITEM").set("12404")
+addon.modules.consumables:LoadPersistentState({ position = { x = 70, y = -30 } })
+addon.SaveSettings()
 local consumablesSaved = SabotonEssentialsDB
-addon = session(consumablesSaved)
+local consumablesCharacter = SabotonEssentialsCharDB
+addon = session(consumablesSaved, consumablesCharacter)
 assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants").get()
     and consumable(addon, "firepower").get() and consumable(addon, "cunning").get()
     and consumable(addon, "rumsey_black").get()
     and control("CONSUMABLES", "VISIBILITY").get() == "raid"
     and control("CONSUMABLES", "CONFIRMATION").get() == "all"
-    and control("CONSUMABLES", "HIDEUNAVAILABLE").get(),
-    "consumables selection, display and visibility must survive restoration")
+    and control("CONSUMABLES", "HIDEUNAVAILABLE").get()
+    and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "MAINITEM").get() == "12404"
+    and addon.modules.consumables:GetPersistentState().position.x == 70,
+    "consumables settings and position must survive restoration")
+assert(consumablesSaved.modules.consumables == nil,
+    "new consumables settings must not be written to the account-wide database")
+local otherCharacter = session(consumablesSaved)
+assert(control("CONSUMABLES", "ENABLED").get() and not consumable(otherCharacter, "giants").get()
+    and control("CONSUMABLES", "VISIBILITY").get() == "group"
+    and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(),
+    "another character must start with independent defaults")
+consumable(otherCharacter, "mongoose").set(true)
+control("CONSUMABLES", "MAINITEM").set("20748")
+otherCharacter.modules.consumables:LoadPersistentState({ position = { x = -50, y = 60 } })
+otherCharacter.SaveSettings()
+local otherSaved = SabotonEssentialsCharDB
+addon = session(SabotonEssentialsDB, consumablesCharacter)
+assert(consumable(addon, "giants").get() and not consumable(addon, "mongoose").get()
+    and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "MAINITEM").get() == "12404"
+    and addon.modules.consumables:GetPersistentState().position.x == 70,
+    "another character's changes must not affect the original character")
+addon = session(SabotonEssentialsDB, otherSaved)
+assert(consumable(addon, "mongoose").get() and not consumable(addon, "giants").get()
+    and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "MAINITEM").get() == "20748"
+    and addon.modules.consumables:GetPersistentState().position.x == -50,
+    "the second character's settings must survive reload independently")
+
+local legacy = { modules = { consumables = {
+    enabled = false, giants = true, mainItem = "12404", state = { position = { x = 25, y = -40 } },
+} } }
+addon = session(legacy)
+assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants").get()
+    and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "MAINITEM").get() == "12404"
+    and addon.modules.consumables:GetPersistentState().position.x == 25,
+    "legacy account-wide settings and position must migrate on first login")
+addon.SaveSettings()
+local migratedAccount, migratedCharacter = SabotonEssentialsDB, SabotonEssentialsCharDB
+assert(migratedAccount.modules.consumables == legacy.modules.consumables,
+    "legacy settings must remain available for other characters to migrate")
+addon = session(migratedAccount, migratedCharacter)
+consumable(addon, "giants").set(false)
+addon.SaveSettings()
+migratedCharacter = SabotonEssentialsCharDB
+addon = session(SabotonEssentialsDB, migratedCharacter)
+assert(not consumable(addon, "giants").get(), "character settings must take precedence over legacy settings")
+addon = session(SabotonEssentialsDB)
+assert(consumable(addon, "giants").get(), "another character must still be able to migrate legacy settings")
+addon = session(SabotonEssentialsDB, { consumables = {} })
+assert(not consumable(addon, "giants").get(), "an initialized character must not re-import legacy settings")
+
+local disabledConsumables = { modules = { consumables = { giants = true } },
+    disabledModules = { consumables = true } }
+addon = session(disabledConsumables)
+addon.SaveSettings()
+local disabledCharacter = SabotonEssentialsCharDB
+assert(disabledCharacter.consumables.giants, "migration must preserve settings while the module is disabled")
+addon.SetModuleEnabled("consumables", true)
+addon = session(SabotonEssentialsDB, disabledCharacter)
+assert(consumable(addon, "giants").get(), "disabled module settings must restore after re-enabling")
 assert(not control("WOWHEAD", "MENUENABLED").get(), "upgrades must default the Wowhead menu off")
 assert(not control("CHATTABS", "ENABLED").get(), "chat-tab hiding must be disabled by default")
 assert(not control("CHATTABS", "HIDEBUTTONS").get(), "chat-button hiding must be disabled by default")
@@ -513,7 +581,7 @@ for name, module in pairs(addon.modules) do
     end
 end
 saved = SabotonEssentialsDB
-addon = session(saved)
+addon = session(saved, SabotonEssentialsCharDB)
 for name, values in pairs(expected) do
     for key, value in pairs(values) do
         assert(control(name:upper(), key:upper()).get() == value, name .. "." .. key .. " did not round-trip")
