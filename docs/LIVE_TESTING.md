@@ -40,6 +40,63 @@ defaults, commands, limitations and the full release procedure.
       initializes; use `/saboton options modules` to re-enable them. Check the
       minimap timer menu with either timer module disabled.
 
+## Consumables
+
+- [ ] Open Manage consumables from native and fallback options. Check search,
+      all category buttons and All/Tracked/In bags filters, scrolling and
+      tooltips; owned items should be highlighted and sorted first. Move items
+      into and out of bags while the manager is open, change a weapon item,
+      and verify counts, ordering and search results refresh. Select and
+      deselect rows, including during combat, and check persistence after reload.
+- [ ] Check the Drinks filter and each Rumsey Rum and Gordok Green Grog item:
+      confirm item use, buff detection and expiration, including how the drinks
+      interact with one another and food buffs on Forever.
+- [ ] Select several elixirs, flasks, foods and protection potions individually.
+      Verify their Forever item IDs, buff IDs, icons, bag counts, active and
+      missing states, timers, expiration and early shield depletion. Include
+      Elixir of Cunning, Elixir of Holy Power, Grilled Squid and Steaming Stag
+      Steak; check that colored status borders do not obscure the item icons.
+- [ ] Select items from each category and check the bar order: flasks, elixirs,
+      other items, weapons, food, drinks, potions, then the separate protection
+      row. Check wrapping and reordering after hidden items appear or disappear.
+- [ ] Check foods with a shared effect but different strengths, such as Nightfin
+      Soup and Baked Salmon, and both Firewater items. Verify the shared-effect
+      warning and that the icons do not claim to distinguish item or strength.
+- [ ] With an item absent from bags, check the default gray icon and enable
+      Hide missing buffs when out of items. Verify it remains visible while its
+      buff is active or unknown, disappears when the buff ends, and returns
+      when the buff is active or the item is acquired. Check layout gaps and
+      repeat for a weapon application item and a protection potion. Verify buff,
+      stock and option changes during combat update the layout after combat ends.
+- [ ] Left-click each type with and without items in bags; verify secure item
+      use, game cooldowns and food's delayed Well Fed effect. Repeat with
+      ActionButtonUseKeyDown enabled and disabled.
+- [ ] Check confirmation modes Never, For flasks (the default), and For all
+      consumables, including weapon items. Verify the first click does not use
+      an item, the Confirm indicator appears, the second click uses it once,
+      and moving away or hiding the bar cancels it. Repeat in combat and with
+      both ActionButtonUseKeyDown settings; change the mode in combat and verify
+      the prior mode remains effective until combat ends.
+- [ ] Select main-hand and off-hand reminders and their oil or stone items.
+      Check application prompts, weapons with no temporary enchant, both hands,
+      imbues and simultaneous imbue/oil if supported. Check no off-hand weapon.
+- [ ] Exercise Always, Party or raid and Raid only while solo, in a party and
+      in a raid. Test unlock/drag/lock, many selected icons, protection-row
+      wrapping, native and fallback options,
+      and restoration across reload and relog.
+- [ ] Change settings, group and weapon items in combat. Verify protected
+      buttons retain their previous action until combat ends, then update;
+      restricted buff reads show unknown rather than a false missing state.
+
+## Guild Discord label
+
+- [ ] With Prat enabled, enter `GD` in Chat Tabs options and press Enter; confirm
+      new Guild Discord messages show `[GD]` without changing the sender, message,
+      or links. Repeat without Prat and with other chat addons used by the player.
+- [ ] Try a custom label, clear it to restore the original, and disable Chat Tabs.
+      Verify native and fallback options, slash commands, `/reload`, and relog.
+      Confirm other channels remain unchanged and report any addon conflicts.
+
 ## Party Cooldowns
 
 Use two updated clients when checking reports; confirm the display and sharing
@@ -49,7 +106,8 @@ the full beta checklist and state meanings.
 - [ ] Compare readable casts and reports out of combat and in combat, including
       a member without the addon, range changes, restrictions and recovery.
 - [ ] Check Soulstone application and consumption, Shield Wall active timing
-      including talents and early cancellation, and Innervate cast estimates.
+      including talents and early cancellation, Innervate cast estimates, and
+      Mage Evocation cooldown and active-effect timing.
       Unknown or restricted data must not be presented as confirmed readiness.
 - [ ] Check party/raid transitions, surnames, death and disconnects. Check reload
       and full relog during a countdown, noting that restored timers are
@@ -82,28 +140,31 @@ conditions and coverage of the scenarios below were not recorded.
 Use two consenting clients with this version of SabotonEssentials. Start with
 the requester alone in a dungeon and the opted-in helper alone in the overworld;
 do not test with an unrelated group or an instance you cannot safely leave.
-One beta.4 test completed the leadership transfer and group departure. An
-earlier background Who search timed out for an unknown reason; repeat the
-checks below to investigate that failure and other scenarios.
+The helper-invites flow has not yet been verified in game. An earlier
+background Who search timed out for an unknown reason; repeat the checks
+below to investigate that failure and other scenarios.
 
 - [ ] Enable `/saboton autoghetto debug on` on both clients and capture the
       Who request, event or timeout, candidate filtering, and helper messages.
       Debug output contains player and guild names; review before sharing.
       Confirm `/saboton autoghetto debug off` and reload disable the trace.
 - [ ] Start from the settings button and confirm Who results, addon whisper
-      delivery, matching invite auto-acceptance, leadership transfer, group
-      departure, and the actual destination. Record failures or blocked actions.
+      delivery, the helper's invite, requester auto-acceptance, helper leadership
+      without promotion, group departure, and the actual destination. Record
+      failures or blocked actions.
+- [ ] Queue the helper for a battleground before the request and verify that
+      the queue remains intact through the invite and group departure.
 - [ ] With several non-hosts ahead of an opted-in helper in Who results, record
       Who latency and time to the invite. Check the first eight probes, later
       pacing, and any throttle retries in debug output, including repeated
       searches and another addon sending messages. Confirm the full handoff.
-- [ ] Confirm the accepted invite popup closes after the helper joins, while
+- [ ] Confirm the accepted invite popup closes after the requester joins, while
       unrelated or manually accepted invitations are left alone.
 - [ ] Confirm a background Who search does not open the Who window, and that
       normal Who/Friends updates work after a result, cancellation or timeout.
       Also open the window manually during a search and check its behavior.
-- [ ] Record the requester's chat messages during promotion and departure;
-      check both delayed roster information and the party-leader change.
+- [ ] Record the requester's chat messages during departure; check delayed
+      roster and leader information and confirm no promotion is attempted.
 - [ ] Check the helper explanation is readable and does not overlap controls
       in native and fallback options at the usual UI scale.
 - [ ] Check the hearthstone button appears only while alone in a dungeon, at
@@ -111,15 +172,15 @@ checks below to investigate that failure and other scenarios.
       reload and verify its saved position; check combat blocks dragging.
 - [ ] Start and cancel from the button. With no helper responding, check the
       status changes from Searching to No helper and that a retry is possible.
-- [ ] Confirm an opted-out or grouped helper does not respond or accept.
+- [ ] Confirm an opted-out or grouped helper does not respond or invite.
       Test a solo, opted-in helper in an instance and in combat, including
       transitioning into either state after offering. Record whether the
-      client allows invite acceptance and whether leadership is handed over
-      before the requester leaves. Confirm unrelated and expired invites are
-      not accepted.
+      client allows the helper to invite and the requester to accept, and that
+      the helper is leader before the requester leaves. Confirm unrelated and
+      expired invites are not accepted.
 - [ ] Change or cancel the request during each phase, add an unrelated party
       member, and test combat and zone changes. Check that the addon does not
-      promote or leave an unexpected group; a sent invite may still be accepted.
+      leave an unexpected group; a sent invite may still be accepted manually.
 - [ ] Check crowded Who results, different level ranges and names, repeated
       attempts, restrictions, and another addon using Who. Verify opt-in restore
       after reload and relog, accounting for the SavedVariables limitation.

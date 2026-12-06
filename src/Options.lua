@@ -440,6 +440,24 @@ local function createSchemaWindow(schema, moduleKey)
                     if not panel.refreshing then saveOption(spec, value) panel:Refresh() end
                 end)
                 y = y + 60
+            elseif spec.type == "text" then
+                label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+                label:SetPoint("TOPLEFT", 30, -y)
+                label:SetText(spec.label .. " (press Enter)")
+                control = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+                control:SetSize(330, 24)
+                control:SetPoint("TOPLEFT", 35, -y - 22)
+                control:SetAutoFocus(false)
+                control:SetScript("OnEnterPressed", function(self)
+                    saveOption(spec, self:GetText())
+                    self:ClearFocus()
+                    panel:Refresh()
+                end)
+                control:SetScript("OnEscapePressed", function(self)
+                    self:ClearFocus()
+                    panel:Refresh()
+                end)
+                y = y + 56
             else
                 addon.Print("Fallback options: unsupported control for " .. spec.label .. ".")
             end
@@ -499,6 +517,8 @@ local function createSchemaWindow(schema, moduleKey)
                 for _, choice in ipairs(choices) do if choice.value == spec.get() then selected = choice.label break end end
                 control:SetText(selected or "Invalid selection")
                 entry.label:SetText(spec.label .. " (click to change)")
+            elseif spec.type == "text" then
+                control:SetText(spec.get())
             else
                 control:SetValue(spec.get())
                 entry.label:SetText(spec.label .. ": " .. (spec.formatValue and spec.formatValue(spec.get())
@@ -523,11 +543,12 @@ local function createFallbackPanel()
     local spyModule, mobModule = activeModule("spyenhancement"), activeModule("mobtimer")
     local tankModule, cooldownModule = activeModule("tankhelper"), activeModule("partycooldowns")
     local ghettoModule, lavaModule = activeModule("autoghetto"), activeModule("lavaswim")
-    local chatModule = addon.modules.chattabs
+    local chatModule, consumablesModule = addon.modules.chattabs, addon.modules.consumables
     local extraModule = activeModule("extraattack")
     local launchers = (spyModule and 1 or 0) + (mobModule and 1 or 0)
         + (tankModule and 1 or 0) + (cooldownModule and 1 or 0)
         + (ghettoModule and 1 or 0) + (lavaModule and 1 or 0) + (chatModule and 1 or 0)
+        + (consumablesModule and 1 or 0)
     local anchorLaunchers = (extraModule and 1 or 0) + (tankModule and 1 or 0)
     local general = {}
     for _, key in ipairs({ "chattabs", "minimap", "wowhead" }) do
@@ -654,9 +675,16 @@ local function createFallbackPanel()
     if chatModule then
         local chat = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         chat:SetSize(290, 24)
-        chat:SetPoint("BOTTOM", 0, 56 + (launchers - 1) * 32)
+        chat:SetPoint("BOTTOM", 0, 56 + (launchers - 1 - (consumablesModule and 1 or 0)) * 32)
         chat:SetText("Chat Tabs: options")
         chat:SetScript("OnClick", function() Options:HandleCommand("chattabs") end)
+    end
+    if consumablesModule then
+        local consumables = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        consumables:SetSize(290, 24)
+        consumables:SetPoint("BOTTOM", 0, 56 + (launchers - 1) * 32)
+        consumables:SetText("Consumables: options")
+        consumables:SetScript("OnClick", function() Options:HandleCommand("consumables") end)
     end
     local anchorRow = 0
     for _, key in ipairs({ "extraattack", "tankhelper" }) do
@@ -754,7 +782,7 @@ end
 optionBuilders.text = createTextInput
 
 local moduleNames = {
-    autoghetto = "AutoGhetto", chattabs = "Chat Tabs", extraattack = "Extra Attack",
+    autoghetto = "AutoGhetto", chattabs = "Chat Tabs", consumables = "Consumables", extraattack = "Extra Attack",
     gather = "Gathering Timer", lavaswim = "Lava Swim", minimap = "Minimap Button",
     mobprobe = "Mob Death Probe", mobtimer = "Mob Spawn Timer",
     partycooldowns = "Party Cooldowns (beta)", spyenhancement = "Spy Enhancement",
@@ -911,7 +939,8 @@ function Options:HandleCommand(message)
         self:ToggleSpyDashboard()
         return
     end
-    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs" then
+    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs"
+        or message == "consumables" then
         local module = activeModule(message)
         if not addon.modules[message] then
             addon.Print((moduleNames[message] or message) .. " options are unavailable.")

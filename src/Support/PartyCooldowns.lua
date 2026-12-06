@@ -41,6 +41,8 @@ Tracker.presets = {
       duration = 180, effectDuration = 15, ids = { 10060 } },
     { key = "arcanepower", name = "Arcane Power", class = "MAGE", category = "Offensive", minLevel = 1, talent = true,
       duration = 180, effectDuration = 15, effectOnCaster = true, ids = { 12042 } },
+    { key = "evocation", name = "Evocation", class = "MAGE", category = "Utility", minLevel = 20,
+      duration = 480, effectDuration = 8, effectOnCaster = true, ids = { 12051 } },
     { key = "adrenalinerush", name = "Adrenaline Rush", class = "ROGUE", category = "Offensive", minLevel = 1, talent = true,
       duration = 300, effectDuration = 15, effectOnCaster = true, ids = { 13750 } },
     { key = "bestialwrath", name = "Bestial Wrath", class = "HUNTER", category = "Offensive", minLevel = 40, talent = true,

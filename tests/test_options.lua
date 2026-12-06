@@ -8,7 +8,7 @@ assert(loadfile("src/Support/PartyCooldowns.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/CooldownSync.lua"))("SabotonEssentials", addon)
 C_Spell = { GetSpellName = function(id) return tostring(id) end }
 LOCALIZED_CLASS_NAMES_MALE = {}
-for _, name in ipairs({ "AutoGhetto", "ChatTabs", "ExtraAttack", "GatheringTimer", "LavaSwim", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
+for _, name in ipairs({ "AutoGhetto", "ChatTabs", "Consumables", "ExtraAttack", "GatheringTimer", "LavaSwim", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
     assert(loadfile("src/Modules/" .. name .. ".lua"))("SabotonEssentials", addon)
 end
 
@@ -99,8 +99,15 @@ for _, name in ipairs({ "Extra Attack", "Miss Alerts" }) do
     end
     assert(found, name .. " must provide text positioning in native options")
 end
-assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
+assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Consumables,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
     "module categories must have a stable order")
+local consumablesOpened = false
+addon.modules.consumables.ToggleEditor = function() consumablesOpened = true end
+for _, row in ipairs(categories.Consumables.rows) do
+    if row.data.buttonText == "Manage consumables..." then row.data.buttonClick() end
+end
+assert(consumablesOpened and not controls.SABOTONESSENTIALS_CONSUMABLES_GIANTS,
+    "native settings must open the manager without rendering item checkboxes")
 local chatModuleSwitch = categories["Chat Tabs"].rows[1].data.setting
 assert(chatModuleSwitch.key == "SABOTONESSENTIALS_MODULES_CHATTABS"
     and chatModuleSwitch.label == "Enable Chat Tabs module (reload required)"
@@ -134,7 +141,8 @@ for index, row in ipairs(categories.AutoGhetto.rows) do
     if row.data.setting and row.data.setting.key == "SABOTONESSENTIALS_AUTOGHETTO_HOSTING" then checkboxIndex = index end
 end
 assert(foundGhettoAction, "AutoGhetto search must be reachable in native settings")
-assert(description and descriptionIndex < checkboxIndex and description:find("automatically", 1, true)
+assert(description and descriptionIndex < checkboxIndex and description:find("invite them", 1, true)
+    and description:find("accept your invite", 1, true)
     and description:find("solo", 1, true) and description:find("outside a dungeon", 1, true)
     and description:find("other instances", 1, true)
     and description:find("in combat", 1, true) and description:find("leader", 1, true)
@@ -199,7 +207,10 @@ assert(controls.SABOTONESSENTIALS_CHATTABS_HIDEBUTTONS.data.setting.default == f
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONT.data.setting.default == "default")
 assert(controls.SABOTONESSENTIALS_CHATTABS_CUSTOMFONTSIZE.data.setting.default == false)
 assert(controls.SABOTONESSENTIALS_CHATTABS_FONTSIZE.data.setting.default == 12)
-assert(#categories["Chat Tabs"].rows == 9, "chat tab options follow the module switch and divider")
+local discordControl = assert(controls.SABOTONESSENTIALS_CHATTABS_DISCORDLABEL)
+assert(discordControl.template == "SabotonTextInputControlTemplate" and discordControl.data.setting.default == "",
+    "Guild Discord label is an optional text input")
+assert(#categories["Chat Tabs"].rows == 10, "chat tab options follow the module switch and divider")
 controls.SABOTONESSENTIALS_MINIMAP_SHOWBUTTON.data.setting.set(false)
 controls.SABOTONESSENTIALS_WOWHEAD_MENUENABLED.data.setting.set(true)
 controls.SABOTONESSENTIALS_CHATTABS_ENABLED.data.setting.set(true)

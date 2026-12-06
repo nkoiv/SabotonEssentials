@@ -29,6 +29,8 @@ local editBoxStates = {}
 local buttonStates = {}
 local reportedFontErrors = {}
 local reportedSecretFocus = false
+local discordLabel = ""
+local discordOriginal, discordApplied
 local CHAT_BUTTONS = {
     "ChatFrameMenuButton",
     "ChatFrameChannelButton",
@@ -36,6 +38,54 @@ local CHAT_BUTTONS = {
     "ChatFrameToggleVoiceDeafenButton",
     "ChatFrameToggleVoiceMuteButton",
 }
+
+local function updateDiscordFormat()
+    if not running then return true end
+    if discordLabel == "" and not discordApplied then return true end
+    local current = CHAT_GUILD_DISCORD_GET
+    if issecretvalue and issecretvalue(current) then
+        addon.Print("Chat Tabs: Guild Discord format is restricted.")
+        return false
+    end
+    if discordApplied and current ~= discordApplied then
+        addon.Print("Chat Tabs: Guild Discord format was changed by another addon; abbreviation was not applied.")
+        discordOriginal, discordApplied = nil, nil
+        return false
+    end
+    if discordLabel == "" then
+        if discordApplied then CHAT_GUILD_DISCORD_GET = discordOriginal end
+        discordOriginal, discordApplied = nil, nil
+        return true
+    end
+    local original = discordOriginal or current
+    if type(original) ~= "string" then
+        addon.Print("Chat Tabs: Guild Discord format is unavailable on this client.")
+        return false
+    end
+    local suffix = original:match("^%[[^%[%]]+%](.*)$")
+    if not suffix or not suffix:find("%%s") then
+        addon.Print("Chat Tabs: Guild Discord format is not recognized; it was not changed.")
+        return false
+    end
+    discordOriginal = original
+    discordApplied = "[" .. discordLabel .. "]" .. suffix
+    CHAT_GUILD_DISCORD_GET = discordApplied
+    return true
+end
+
+local function setDiscordLabel(value)
+    if type(value) ~= "string" or (issecretvalue and issecretvalue(value)) then
+        addon.Print("Chat Tabs: Guild Discord abbreviation is not readable.")
+        return false
+    end
+    value = value:match("^%s*(.-)%s*$")
+    if #value > 24 or value:find("[%c%%|%[%]]") then
+        addon.Print("Chat Tabs: abbreviation must be at most 24 bytes, without brackets, %, |, or control characters.")
+        return false
+    end
+    discordLabel = value
+    return updateDiscordFormat()
+end
 
 local function isMouseOver(frame)
     return frame and frame.IsMouseOver and frame:IsMouseOver()
@@ -317,6 +367,15 @@ function ChatTabs:GetOptionsSchema()
                     updateButtons()
                 end,
             },
+            {
+                type = "text",
+                key = "discordLabel",
+                label = "Guild Discord label (empty = default)",
+                tooltip = "Enter an abbreviation such as GD or Discord, then press Enter. Clear it to restore the default.",
+                default = "",
+                get = function() return discordLabel end,
+                set = setDiscordLabel,
+            },
         },
     }
 end
@@ -354,10 +413,23 @@ function ChatTabs:OnDisable()
     updateFonts()
     updateButtons()
     font, customFontSize, hideButtons = oldFont, oldCustomSize, oldHideButtons
+    local oldDiscordLabel = discordLabel
+    discordLabel = ""
+    updateDiscordFormat()
+    discordLabel = oldDiscordLabel
     running = false
 end
 
 function ChatTabs:HandleCommand(message)
+    local abbreviation = (message or ""):match("^%s*[Dd][Ii][Ss][Cc][Oo][Rr][Dd]%s+(.+)$")
+    if abbreviation then
+        if abbreviation:lower() == "default" then
+            if setDiscordLabel("") then addon.Print("Guild Discord chat label restored.") end
+        elseif setDiscordLabel(abbreviation) then
+            addon.Print("Guild Discord chat label set to [" .. discordLabel .. "].")
+        end
+        return
+    end
     message = string.lower((message or ""):match("^%s*(.-)%s*$"))
     local command, value = message:match("^(%S+)%s+(%S+)$")
     if command == "font" then
@@ -385,7 +457,7 @@ function ChatTabs:HandleCommand(message)
         addon.Print("Chat-tab hiding " .. (enabled and "enabled" or "disabled") .. ".")
         return
     else
-        addon.Print("Usage: /saboton chattabs [enable|disable|toggle|status|font <default|friz|arial|morpheus|skurri>|size <default|8-24>]")
+        addon.Print("Usage: /saboton chattabs [enable|disable|toggle|status|font <default|friz|arial|morpheus|skurri>|size <default|8-24>|discord <label|default>]")
         return
     end
     updateTabs()

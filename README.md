@@ -1,6 +1,6 @@
 # Saboton Essentials
 
-A modular World of Warcraft Forever addon with dungeon-exit assistance, party cooldown tracking, combat alerts, gathering and mob timers, chat-tab visibility, tank-target nameplate marks, Spy enhancements, and creature links. Configure it through Options or `/saboton` commands.
+A modular World of Warcraft Forever addon with consumable reminders, dungeon-exit assistance, party cooldown tracking, combat alerts, gathering and mob timers, chat-tab visibility, tank-target nameplate marks, Spy enhancements, and creature links. Configure it through Options or `/saboton` commands.
 
 ## Getting started
 
@@ -21,9 +21,9 @@ Generative AI was heavily utilized in creation of this mod and the modules below
 AutoGhetto helps a player alone in a dungeon leave via the game's group-removal
 behavior. In Options, **Offer to help with dungeon exits** is off by default.
 The options page explains that an opted-in helper answers requests while solo,
-and outside dungeons; other instance types and combat are allowed. They
-automatically accept only an invite matching a recent request; the client may
-still block acceptance.
+and outside dungeons; other instance types and combat are allowed. The helper
+invites the requester, who automatically accepts only a matching invite; the
+client may still block the invite or acceptance.
 
 The dungeon player must also be solo and out of combat. A small hearthstone
 button appears while alone in a dungeon, initially three-quarters across the
@@ -36,10 +36,11 @@ sample of the player Who list and sends hidden addon whispers; only available,
 opted-in SabotonEssentials players respond. It probes up to eight candidates
 immediately, then paces further whispers and retries throttled probes or
 reservations. Who response time and client throttling can still delay discovery.
-Once the chosen helper accepts, the
-addon verifies the two-person group, promotes the helper, waits to observe the
-new leader, and requests to leave. The helper's accepted invitation popup is
-dismissed after the matching group is observed. The game controls the actual relocation.
+Once the chosen helper invites the requester, the addon verifies the two-person
+group and that the helper is its leader before requesting to leave. No promotion
+is needed. The requester's accepted invitation popup is dismissed after the
+matching group is observed. Both players need this version of the addon; older
+AutoGhetto versions use an incompatible handshake. The game controls the actual relocation.
 
 **Use guild members only** is on by default in the requester's AutoGhetto
 Options, searching their guild across all levels. It does not change who the
@@ -47,9 +48,8 @@ player offers to help. The requester must be in a guild; only Who results with
 a readable matching guild are contacted. Turn it off to search more broadly.
 Helpers still need to opt in and be solo.
 
-This is experimental: one in-game test completed the leadership transfer and
-group departure, but an earlier background Who search timed out for an
-unknown reason. Other scenarios still need in-game verification.
+This is experimental: the helper-invites flow still needs in-game verification.
+An earlier background Who search timed out for an unknown reason.
 Who results are limited, replace the current Who list and may be affected by
 another addon or your own search. Close Who and Friends windows before starting.
 The addon temporarily routes Who results to the UI and suppresses hidden Who
@@ -77,6 +77,20 @@ Reports are limited by what the Forever client and group members expose. **Unkno
 
 See the [Party Cooldowns guide](docs/PARTY_COOLDOWNS.md) for abilities, status meanings, movement, commands, sync, persistence and beta testing.
 
+### Consumables (`consumables`) - experimental
+
+Open **Manage consumables...** in Consumables Options to select individual items; none are selected by default and there are no class presets. Search names, filter by category, or switch between All, Tracked and In bags. Items in your bags are highlighted and listed first; unreadable counts appear as `?`. Click a row to track or untrack it, and hover for item details and caveats. Weapon reminders display and search by their chosen application item. The bar is enabled by default and appears in a party or raid; choose **Always** or **Raid only** instead. Unlock its position to show a draggable handle, even while solo; drag out of combat and lock it again. The bar orders flasks, elixirs, other items, weapons, food, drinks and potions from left to right, wrapping after 12 icons; protection potions remain on a separate row.
+
+Each selected item gets its own icon. Green and a dimmed icon mean its tracked buff is active; yellow means missing, red means missing with none in bags, and blue or `?` means the buff is unknown. The center shows readable remaining time and the corner shows the bag count (`?` if unavailable). Left-click an icon to use its item, even if the buff is already active. By default flasks require two clicks: the first shows **Confirm**, and the second uses the item. Moving the pointer away or hiding the bar cancels confirmation. In Options, set **Confirmation click needed** to Never, For flasks, or For all consumables (including weapon items). The game controls usability, cooldowns and whether the use succeeds; the addon never uses items automatically.
+
+Items with a known bag count of zero remain visible by default with a gray icon; an active buff still shows green and its timer. Enable **Hide missing buffs when out of items** to hide an icon only when its buff is missing and its item is out of stock. Active or unknown buffs and unreadable item counts remain visible. Hidden selections return when the buff becomes active or the item is back in bags. This also applies to weapon reminders and their chosen application items.
+
+Main-hand and off-hand are optional separate reminders. Choose the oil or stone for each in Options; click the hand icon and then select the weapon if the game prompts for a target. These reminders detect **any** temporary enchant or imbue on that hand, not whether it is the chosen oil or stone.
+
+The catalogue includes Forever elixirs, flasks, food and timed-buff potions alongside common older consumables, drawing on the [Method Forever guide](https://www.method.gg/wow-forever/list-of-all-consumables-and-enchants-in-wow-forever) and Forever item and spell data. The **Drinks** category includes Rumsey Rum varieties and Gordok Green Grog; each tracks its own buff, not an alternative drink's buff. Instant healing/mana potions, damage items and permanent enchants are outside this buff reminder. Some foods and Firewater items share an effect ID, sometimes across different strengths: all selected items sharing that ID show active, and the addon cannot identify the item or strength used. Manager tooltips flag these cases. Item/effect IDs and click behavior still need in-game verification on Forever.
+
+Changes to bar visibility, selection, layout, confirmation mode or weapon items made in combat are applied after combat; the prior buttons and their actions remain in place until then. Showing or hiding icons based on stock or buff changes also waits until combat ends. Restricted or unavailable aura data is shown as unknown, not as missing. Settings and position are account-wide and subject to the SavedVariables limitation in [Configuration](#configuration).
+
 ### Squeaky Toy (`squeak`)
 
 When a player of a configurable class (Mage by default) in your party or raid dies, play a configurable sound (Squeaky Toy by default, or the "Ka-ching!" sound). Optional hostile and friendly death triggers are for testing and require a readable GUID and a matching visible unit token; secret values cannot be matched.
@@ -96,6 +110,8 @@ Inspired by [Avoid lava damage](https://wago.io/AvoidLavaDamage), the timer uses
 When **Hide chat buttons** is enabled, scrolling controls still show while a window is scrolled away from the bottom, including its return-to-bottom button. They hide again when that window returns to the latest messages; tabs, input and other buttons keep their independent hiding behavior.
 
 On the Chat Tabs settings page, optionally hide each chat window's tab until the cursor is over that window or its tab. You can also hide the chat input box while it is not focused; it appears when you start typing and hides again when focus leaves. Focused input stays fully visible while typing. **Hide chat buttons** separately hides and disables the standard chat menu, channel, voice, quick join and scrolling controls until turned off. These options are off by default; addon-provided buttons are not included. The **Chat message font** and **Chat message font size** controls affect messages in active chat windows, not tab labels. Font defaults to each window's original font. To change message size, enable **Use custom chat message font size** (off by default) and adjust the slider; turning it off restores each window's size from when the override was enabled. With size override off, changes made in the game remain in effect even if a custom font is selected. Font and size are restored to their pre-override values when disabled during the current session. Previously saved font selections now apply to chat messages, while the size override remains off until enabled.
+
+For Guild Discord chat, enter `GD`, `Discord`, or your own label in **Guild Discord label** and press Enter. Clear the field to restore the default. Alternatively, use `/saboton chattabs discord GD` or `/saboton chattabs discord default`. Labels are limited to 24 bytes and cannot contain brackets, `%`, or `|`. This changes the client's Guild Discord format, not message content; it needs in-game verification with Prat and other chat addons. Prat's Channel Abbreviations handles joined numbered channels separately; Guild Discord is not listed there. Saved settings are subject to the Forever limitation in [Configuration](#configuration).
 
 `/saboton chattabs` toggles tab hiding, `/saboton chattabs enable|disable` sets it explicitly, and `/saboton chattabs status` reports the tab-hiding setting. Use `/saboton chattabs font <default|friz|arial|morpheus|skurri>` and `/saboton chattabs size <8-24|default>` to change message appearance, including when native Settings is unavailable. The feature has had basic in-game testing on Forever; not every chat configuration or addon interaction has been verified.
 
@@ -273,8 +289,10 @@ All commands go through `/saboton <module> <command>`.
 - `/saboton autoghetto debug on` / `debug off` - enable or disable session-only diagnostic chat
 - `/saboton lavaswim` / `on` / `off` / `status` - toggle or inspect the experimental lava timer
 - `/saboton partycooldowns` - [Party Cooldowns commands](docs/PARTY_COOLDOWNS.md#commands)
+- `/saboton consumables` / `options` / `on` / `off` / `status` - open Consumables options, set the bar display, or report its state
 - `/saboton chattabs` / `enable` / `disable` / `status` - toggle, set, or report chat-tab hover hiding
 - `/saboton chattabs font <default|friz|arial|morpheus|skurri>` / `size <8-24|default>` - change chat message appearance
+- `/saboton chattabs discord <label|default>` - abbreviate or restore the Guild Discord chat label
 - `/saboton wowhead` - show a copyable Wowhead Forever link for the current creature target
 - `/saboton mobtimer options` - open the manual mob-timer editor
 - `/saboton mobprobe start` / `watch` / `status` / `stop` - run the experimental mob-death diagnostic described above

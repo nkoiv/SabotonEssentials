@@ -1,9 +1,9 @@
 local _, addon = ...
 
 local AutoGhetto = {}
-local PREFIX = "SEGH1"
-local HOST_DESCRIPTION = "Help another player leave a dungeon: AutoGhetto can automatically accept their matching group invite. "
-    .. "You must be solo and outside a dungeon; you may be in other instances or in combat. They promote you to leader and leave. "
+local PREFIX = "SEGH2"
+local HOST_DESCRIPTION = "Help another player leave a dungeon: AutoGhetto can invite them after a matching request. "
+    .. "You must be solo and outside a dungeon; you may be in other instances or in combat. They accept your invite and leave after confirming you are leader. "
     .. "This opt-in is saved account-wide; turn it off to stop offering."
 local SEARCH_TIMEOUT, RESERVE_TIMEOUT, JOIN_TIMEOUT = 75, 12, 20
 local MAX_RESULTS, SEND_INTERVAL, FIRST_BURST = 40, 1.25, 8
@@ -233,8 +233,7 @@ local function searchExpired(now)
     elseif search.deadline and now >= search.deadline then
         local message = search.phase == "waiting" and "no opted-in helper answered this sample; try again."
             or search.phase == "reserving" and search.reserveRetry and "the helper reservation was repeatedly throttled; try again."
-            or search.phase == "promoting" and "the helper did not become leader; check your group and client restrictions."
-            or "the helper did not join in time; check your group."
+            or "the helper's invite or group did not arrive in time; check your group."
         stop(message,
             search.phase == "waiting" and "No helper" or "Timed out")
     else
@@ -396,6 +395,20 @@ local function receive(packet, sender)
         if not send(sender, "READY|" .. token) then reservation = nil end
     elseif kind == "CANCEL" and reservation and reservation.key == key and reservation.token == token then
         reservation = nil
+    elseif kind == "GO" and reservation and reservation.key == key and reservation.token == token
+        and not reservation.invited and canHost() then
+        reservation.invited = true
+        local invite = partyAction("InviteUnit") or InviteUnit
+        local ok, result = false, nil
+        if type(invite) == "function" then ok, result = pcall(invite, sender) end
+        trace("Inviting the requester call=" .. tostring(ok) .. ", result=" .. debugValue(result))
+        if not ok or secret(result) or result == false then
+            reservation = nil
+            addon.Print("AutoGhetto: inviting the requester failed or was blocked.")
+            send(sender, "FAIL|" .. token)
+        else
+            addon.Print("AutoGhetto: inviting " .. sender .. ".")
+        end
     elseif kind == "OFFER" and search and (search.phase == "probing" or search.phase == "waiting") and token == search.token
         and search.sent[key] and canStart() then
         search.phase, search.peer, search.peerKey, search.deadline = "reserving", sender, key, now + RESERVE_TIMEOUT
@@ -404,21 +417,26 @@ local function receive(packet, sender)
         elseif not sent then stop() end
     elseif kind == "READY" and search and search.phase == "reserving" and token == search.token
         and key == search.peerKey and now < search.deadline then
-        if not canStart() then stop("your situation changed before inviting the helper.") return end
+        if not canStart() then stop("your situation changed before the helper could invite you.") return end
         search.phase, search.deadline = "joining", now + JOIN_TIMEOUT
-        if callAction(partyAction("InviteUnit") or InviteUnit, "Inviting the helper", search.peer) then
-            addon.Print("AutoGhetto: inviting " .. search.peer .. ".")
-        end
+        if send(sender, "GO|" .. token) then
+            addon.Print("AutoGhetto: waiting for an invite from " .. search.peer .. ".")
+        else stop() end
+    elseif kind == "FAIL" and search and search.phase == "joining" and token == search.token
+        and key == search.peerKey then
+        stop("the helper could not send the invite; check client restrictions.")
     end
 end
 
 local function onInvite(name)
-    trace("invite from " .. debugValue(name) .. ", matching reservation="
-        .. tostring(reservation ~= nil and nameKey(name) == reservation.key))
-    acceptedInvite = nil
+    trace("invite from " .. debugValue(name) .. ", matching search="
+        .. tostring(search ~= nil and nameKey(name) == search.peerKey))
     local now = GetTime()
-    if not reservation or now >= reservation.expires or nameKey(name) ~= reservation.key or not canHost() then return end
-    reservation = nil
+    if acceptedInvite and now < acceptedInvite.expires and nameKey(name) == acceptedInvite.key then return end
+    acceptedInvite = nil
+    if searchExpired(now) or not search or search.phase ~= "joining" or search.inviteAccepted
+        or nameKey(name) ~= search.peerKey or not searchGuildValid() or not canStart() then return end
+    search.inviteAccepted = true
     if type(AcceptGroup) ~= "function" then
         addon.Print("AutoGhetto: automatic invite acceptance is unavailable; accept the invite manually.")
         return
@@ -463,9 +481,8 @@ local function onRoster()
     if not canHost() then reservation, offers = nil, {} end
     if searchExpired(GetTime()) then return end
     if search and not searchGuildValid() then return end
-    if not search or (search.phase ~= "joining" and search.phase ~= "promoting") then return end
+    if not search or search.phase ~= "joining" then return end
     if readBoolean(IsInGroup) == false then
-        if search.phase == "promoting" then stop("group changed before the handoff completed.") end
         return
     end
     local inside, kind = instance()
@@ -476,7 +493,7 @@ local function onRoster()
         return
     end
     if not countOK or secret(count) or type(count) ~= "number" or readBoolean(IsInRaid) == nil then return end
-    if count == 0 and search.phase == "joining" then return end
+    if count == 0 then return end
     if count ~= 1 then
         stop("group size changed; no further group actions taken.")
         return
@@ -487,23 +504,14 @@ local function onRoster()
         stop("the joined player does not match the chosen helper; no group actions taken.")
         return
     end
-    if search.phase == "joining" then
-        local leader = readBoolean(UnitIsGroupLeader, "player")
-        if leader ~= true then
-            if readBoolean(UnitIsGroupLeader, "party1") == true then
-                stop("you are not group leader; no further group actions taken.")
-            end
-            return
-        end
-        search.phase = "promoting"
-        if callAction(partyAction("PromoteToLeader") or PromoteToLeader, "Promoting the helper", search.peer) then
-            addon.Print("AutoGhetto: waiting for the helper to become leader.")
-        end
-    elseif readBoolean(UnitIsGroupLeader, "party1") == true then
+    if readBoolean(UnitIsGroupLeader, "party1") == true then
+        clearAcceptedPopup()
         search.phase = "leaving"
         if callAction(partyAction("LeaveParty") or LeaveParty, "Leaving the group") then
             stop("leave requested; the game controls when and where you are moved.")
         end
+    elseif readBoolean(UnitIsGroupLeader, "player") == true then
+        stop("the helper is not group leader; no further group actions taken.")
     end
 end
 
@@ -536,7 +544,7 @@ local function tick()
         elseif sent then search.reserveRetry = nil
         else stop() return end
     end
-    if (search.phase == "joining" or search.phase == "promoting")
+    if search.phase == "joining"
         and now >= (search.nextRosterCheck or 0) then
         search.nextRosterCheck = now + 0.25
         onRoster()
@@ -591,7 +599,7 @@ function AutoGhetto:GetOptionsSchema()
               end },
         },
         action = { label = "Dungeon exit", button = "Find a helper",
-            tooltip = "Search for a willing helper and leave a solo dungeon group after handing them leadership.",
+            tooltip = "Find a willing helper to invite you, then leave their group.",
             run = function() AutoGhetto:Start() end },
     }
 end
@@ -690,7 +698,7 @@ function AutoGhetto:OnEnable()
         elseif event == "PLAYER_ENTERING_WORLD" or event == "ZONE_CHANGED_NEW_AREA" or event == "PLAYER_REGEN_DISABLED" then
             if not canHost() then reservation, offers = nil, {} end
             if search then
-                if search.phase == "joining" or search.phase == "promoting" then
+                if search.phase == "joining" then
                     local inside, kind = instance()
                     if inside ~= true or kind ~= "party" or not outOfCombat() then
                         stop("handoff cancelled because your situation changed; check your group.")

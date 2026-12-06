@@ -10,12 +10,13 @@ local spellOpened = false
 local extraAnchorOpened, missAnchorOpened = false, false
 local minimapShown, wowheadEnabled, chatTabsEnabled, chatInputHidden, chatCustomSize = true, false, false, false, false
 local chatButtonsHidden = false
+local discordLabel = ""
 local saves = 0
 local ghettoStarted = false
 
-function CreateFrame(kind, ...)
-    local frame = { kind = kind, scripts = {} }
-    function frame:SetSize(...) end
+function CreateFrame(kind, name, parent, ...)
+    local frame = { kind = kind, parent = parent, scripts = {} }
+    function frame:SetSize(width, height) self.width, self.height = width, height end
     function frame:SetHeight(...) end
     function frame:SetHitRectInsets(...) end
     function frame:SetClampedToScreen(...) end
@@ -24,6 +25,9 @@ function CreateFrame(kind, ...)
     function frame:SetFrameStrata(...) end
     function frame:SetBackdrop(...) end
     function frame:SetText(value) self.text = value end
+    function frame:GetText() return self.text end
+    function frame:SetAutoFocus(...) end
+    function frame:ClearFocus() end
     function frame:SetChecked(value) self.checked = value end
     function frame:GetChecked() return self.checked end
     function frame:EnableMouse(...) end
@@ -32,6 +36,7 @@ function CreateFrame(kind, ...)
         self.shown = true
         if self.scripts.OnShow then self.scripts.OnShow(self) end
     end
+    function frame:SetShown(value) self.shown = value end
     function frame:IsShown() return self.shown end
     function frame:SetOrientation(...) end
     function frame:SetMinMaxValues(...) end
@@ -50,6 +55,7 @@ function CreateFrame(kind, ...)
         function text:SetHeight(value) self.height = value end
         function text:SetJustifyH(value) self.justifyH = value end
         function text:SetJustifyV(value) self.justifyV = value end
+        function text:SetShown(value) self.shown = value end
         function text:SetText(value) self.value = value frame.label = value end
         fontStrings[#fontStrings + 1] = text
         return text
@@ -72,6 +78,7 @@ local addon = {
             { type = "checkbox", key = "hideInput", label = "Hide chat input box until typing", get = function() return chatInputHidden end, set = function(v) chatInputHidden = v end },
             { type = "checkbox", key = "hideButtons", label = "Hide chat buttons", get = function() return chatButtonsHidden end, set = function(v) chatButtonsHidden = v end },
             { type = "checkbox", key = "customFontSize", label = "Use custom chat message font size", get = function() return chatCustomSize end, set = function(v) chatCustomSize = v end },
+            { type = "text", key = "discordLabel", label = "Guild Discord label", get = function() return discordLabel end, set = function(v) discordLabel = v end },
         } } end },
         minimap = { GetOptionsSchema = function() return { options = {
             { type = "checkbox", label = "Show minimap button", get = function() return minimapShown end, set = function(v) minimapShown = v end },
@@ -111,6 +118,7 @@ addon.TimerBars = { MakeMovable = function() end }
 assert(loadfile("src/Modules/AutoGhetto.lua"))("SabotonEssentials", addon)
 addon.modules.autoghetto.Start = function() ghettoStarted = true end
 assert(loadfile("src/Modules/LavaSwim.lua"))("SabotonEssentials", addon)
+assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 module:OnEnable()
 module:HandleCommand()
@@ -192,6 +200,17 @@ for _, frame in ipairs(frames) do if frame.text == "Chat Tabs: options" then cha
 assert(chatLauncher, "fallback options must link to the Chat Tabs page")
 chatLauncher.scripts.OnClick(chatLauncher)
 local chatPage = module.moduleWindows.chattabs
+local discordInput
+for _, frame in ipairs(frames) do
+    if frame.kind == "EditBox" and frame.scripts.OnEnterPressed then discordInput = frame end
+end
+assert(discordInput, "fallback chat options provide the abbreviation input")
+discordInput:SetText("GD")
+discordInput.scripts.OnEnterPressed(discordInput)
+assert(discordLabel == "GD", "fallback text input applies and saves on Enter")
+discordInput:SetText("discarded")
+discordInput.scripts.OnEscapePressed(discordInput)
+assert(discordInput:GetText() == "GD", "Escape restores the saved value")
 local pageSwitch
 for _, frame in ipairs(frames) do
     if frame.kind == "CheckButton" and frame.label == "Enable Chat Tabs module (reload required)"
@@ -266,4 +285,33 @@ addon.modules.lavaswim:HandleCommand("on")
 lavaLauncher.scripts.OnClick(lavaLauncher)
 lavaLauncher.scripts.OnClick(lavaLauncher)
 assert(lavaCheck.checked, "reopening the fallback page must reflect slash-command changes")
+local consumablesLauncher
+for _, frame in ipairs(frames) do
+    if frame.text == "Consumables: options" then consumablesLauncher = frame end
+end
+assert(consumablesLauncher, "fallback options must provide a consumables launcher")
+consumablesLauncher.scripts.OnClick(consumablesLauncher)
+assert(module.moduleWindows.consumables:IsShown(), "consumables fallback page must open")
+local managerAction, giantCheck
+local consumablesPage = module.moduleWindows.consumables
+local confirmationButton, unavailableCheck
+for _, frame in ipairs(frames) do
+    if frame.kind == "CheckButton" and frame.label == "Elixir of Greater Strength" then giantCheck = frame end
+    if frame.parent == consumablesPage and frame.text == "Manage consumables..." then managerAction = frame end
+    if frame.parent == consumablesPage and frame.text == "For flasks" then confirmationButton = frame end
+    if frame.parent == consumablesPage and frame.label == "Hide missing buffs when out of items" then unavailableCheck = frame end
+end
+assert(not giantCheck and managerAction and confirmationButton and unavailableCheck,
+    "fallback page must expose the manager without rendering catalogue checkboxes")
+local managerOpened = false
+addon.modules.consumables.ToggleEditor = function() managerOpened = true end
+managerAction.scripts.OnClick(managerAction)
+assert(managerOpened, "fallback action opens the manager")
+unavailableCheck:SetChecked(true)
+unavailableCheck.scripts.OnClick(unavailableCheck)
+assert(unavailableCheck.checked, "fallback options must allow hiding unavailable consumables")
+confirmationButton.scripts.OnClick(confirmationButton)
+assert(confirmationButton.text == "For all consumables", "fallback confirmation mode must be selectable")
+confirmationButton.scripts.OnClick(confirmationButton)
+assert(confirmationButton.text == "Never", "fallback confirmation mode must cycle through all choices")
 print("Fallback options tests passed")

@@ -288,6 +288,33 @@ assert(#addon.messages == count, "repeated font failures do not spam chat")
 
 local secretFocus = {}
 function issecretvalue(value) return value == secretFocus end
+CHAT_GUILD_DISCORD_GET = "[Guild Discord] %s: "
+local discord = options[7]
+assert(discord.default == "" and discord.get() == "")
+assert(CHAT_GUILD_DISCORD_GET == "[Guild Discord] %s: ", "default leaves the format unchanged")
+assert(discord.set("GD") and CHAT_GUILD_DISCORD_GET == "[GD] %s: ")
+assert(string.format(CHAT_GUILD_DISCORD_GET, "Player") == "[GD] Player: ")
+assert(discord.set("Discord") and CHAT_GUILD_DISCORD_GET == "[Discord] %s: ")
+assert(not discord.set("bad%name") and discord.get() == "Discord", "format specifiers are rejected")
+assert(not discord.set("bad|name") and discord.get() == "Discord", "chat markup is rejected")
+assert(discord.set("") and CHAT_GUILD_DISCORD_GET == "[Guild Discord] %s: ", "clearing restores the original")
+module:HandleCommand("discord My Guild")
+assert(CHAT_GUILD_DISCORD_GET == "[My Guild] %s: " and discord.get() == "My Guild")
+module:HandleCommand("discord default")
+assert(CHAT_GUILD_DISCORD_GET == "[Guild Discord] %s: " and discord.get() == "")
+CHAT_GUILD_DISCORD_GET = "unexpected format"
+assert(not discord.set("GD") and CHAT_GUILD_DISCORD_GET == "unexpected format",
+    "unrecognized formats are reported and left unchanged")
+CHAT_GUILD_DISCORD_GET = secretFocus
+assert(not discord.set("GD") and CHAT_GUILD_DISCORD_GET == secretFocus,
+    "restricted formats are reported and left unchanged")
+CHAT_GUILD_DISCORD_GET = "[Guild Discord] %s: "
+assert(discord.set("GD"))
+CHAT_GUILD_DISCORD_GET = "[Other] %s: "
+assert(not discord.set("") and CHAT_GUILD_DISCORD_GET == "[Other] %s: ",
+    "restoration does not overwrite another addon's change")
+CHAT_GUILD_DISCORD_GET = "[Guild Discord] %s: "
+assert(discord.set("GD"))
 ChatFrame1EditBox.focused = secretFocus
 options[2].set(true)
 assert(ChatFrame1EditBox.alpha == 1 and addon.messages[#addon.messages]:find("focus is secret", 1, true),
@@ -297,6 +324,7 @@ driver.scripts.OnUpdate(driver, 0.1)
 assert(#addon.messages == count, "secret focus warnings must not repeat")
 ChatFrame1EditBox.HasFocus = function() error("disabled module queried focus") end
 module:OnDisable()
+assert(CHAT_GUILD_DISCORD_GET == "[Guild Discord] %s: ", "disabling restores the original format")
 assert(not driver.scripts.OnUpdate, "disabling the module removes its polling script")
 ChatFrame1EditBox.alpha = 0.4
 ChatFrame1EditBox.hooks.OnEditFocusGained()

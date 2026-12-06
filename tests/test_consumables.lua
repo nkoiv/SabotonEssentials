@@ -1,0 +1,496 @@
+local now, inCombat, group, raid, secureExecution = 100, false, false, false, false
+local auras, counts, enchants, frames, messages, tickers = {}, {}, {}, {}, {}, {}
+local secretValue = {}
+function issecretvalue(value) return value == secretValue end
+function issecrettable(value) return value == secretValue end
+function InCombatLockdown() return inCombat and true or nil end
+function IsInGroup() return group end
+function IsInRaid() return raid end
+function IsAltKeyDown() return false end
+function GetTime() return now end
+
+local methods = {}
+local function protected(self)
+    if inCombat and self.protected and not secureExecution then error("protected frame changed during combat") end
+end
+function methods:SetPoint(...) protected(self) self.point = { ... } end
+function methods:ClearAllPoints() protected(self) end
+function methods:SetSize(w, h) protected(self) self.width, self.height = w, h end
+function methods:SetHeight(value) self.height = value end
+function methods:SetWidth(value) self.width = value end
+function methods:SetAllPoints() end
+function methods:SetMovable() end
+function methods:SetClampedToScreen() end
+function methods:SetFrameStrata() end
+function methods:SetBackdrop() end
+function methods:SetAutoFocus() end
+function methods:ClearFocus() end
+function methods:SetJustifyH() end
+function methods:SetEnabled(value) self.enabled = value end
+function methods:SetColorTexture(...) self.color = { ... } end
+function methods:SetScrollChild(child) self.scrollChild = child end
+function methods:SetVerticalScroll(value) self.scroll = value end
+function methods:GetVerticalScroll() return self.scroll or 0 end
+function methods:EnableMouse() end
+function methods:RegisterForDrag() end
+function methods:RegisterForClicks(...) self.clicks = { ... } end
+function methods:SetAttribute(key, value)
+    protected(self)
+    self.attributes[key] = value
+    if self.scripts.OnAttributeChanged then self.scripts.OnAttributeChanged(self, key, value) end
+end
+function methods:GetAttribute(key) return self.attributes[key] end
+function methods:SetScript(key, fn) self.scripts[key] = fn end
+function methods:RegisterEvent(event) self.events[event] = true end
+function methods:SetTexture(value) self.texture = value end
+function methods:SetVertexColor(...) self.color = { ... } end
+function methods:SetAlpha(value) self.alpha = value end
+function methods:SetBlendMode(value) self.blendMode = value end
+function methods:SetDesaturated(value) self.desaturated = value end
+function methods:SetText(value) self.text = value end
+function methods:GetText() return self.text end
+function methods:Show()
+    protected(self)
+    local wasShown = self.shown
+    self.shown = true
+    if not wasShown and self.scripts and self.scripts.OnShow then self.scripts.OnShow(self) end
+end
+function methods:Hide() protected(self) self.shown = false end
+function methods:IsShown() return self.shown end
+function methods:SetShown(value) protected(self) self.shown = value end
+function methods:CreateTexture() return setmetatable({}, { __index = methods }) end
+function methods:CreateFontString() return setmetatable({}, { __index = methods }) end
+function CreateFrame(_, name, parent, template)
+    local f = setmetatable({ name = name, parent = parent, template = template, scripts = {}, events = {}, attributes = {} },
+        { __index = methods })
+    if template and template:find("SecureActionButtonTemplate", 1, true) then
+        f.protected = true
+        parent.protected = true
+    end
+    function SecureHandlerWrapScript(frame, script, _, pre, post)
+        frame.wrappers = frame.wrappers or {}
+        frame.wrappers[script] = {
+            pre = assert(loadstring("return function(self, button, down) " .. pre .. " end"))(),
+            post = post and assert(loadstring("return function(self, message, button, down) " .. post .. " end"))(),
+        }
+    end
+    frames[#frames + 1] = f
+    return f
+end
+UIParent = CreateFrame("Frame")
+C_Timer = { NewTicker = function(_, callback)
+    local timer = { callback = callback }
+    function timer:Cancel() self.cancelled = true end
+    tickers[#tickers + 1] = timer
+    return timer
+end }
+C_UnitAuras = { GetPlayerAuraBySpellID = function(id) return auras[id] end }
+C_Item = {
+    GetItemCount = function(id) return counts[id] or 0 end,
+    GetItemIconByID = function(id) return id + 100000 end,
+    GetWeaponEnchantInfo = function(slot) return enchants[slot] or {} end,
+}
+Enum = { WeaponSlot = { MainHand = 1, OffHand = 2 }, ItemEnchantType = { Temporary = 1, Imbue = 2, Permanent = 3 } }
+local saved = 0
+local addon = { modules = {}, Print = function(message) messages[#messages + 1] = message end,
+    SaveSettings = function() saved = saved + 1 end }
+addon.RegisterModule = function(name, module) addon.modules[name] = module end
+assert(loadfile("src/Support/TimerBars.lua"))("SabotonEssentials", addon)
+assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", addon)
+local module = assert(addon.modules.consumables)
+local specs = {}
+for _, spec in ipairs(module:GetOptionsSchema().options) do specs[spec.key] = spec end
+local function fire(event, ...)
+    for _, f in ipairs(frames) do
+        if f.events[event] and f.scripts.OnEvent then f.scripts.OnEvent(f, event, ...) end
+    end
+end
+local function button(key)
+    for _, f in ipairs(frames) do if f.protected and f.entry and f.entry.key == key then return f end end
+end
+local function tick()
+    for _, timer in ipairs(tickers) do if not timer.cancelled then timer.callback() end end
+end
+local function wrapped(frame, script, buttonName, down)
+    local wrapper = frame.wrappers[script]
+    secureExecution = true
+    local newButton, message = wrapper.pre(frame, buttonName, down)
+    local action = script == "OnClick" and not down and frame.attributes.type1 == "item" and frame.attributes.item
+    if message ~= nil and wrapper.post then wrapper.post(frame, message, newButton or buttonName, down) end
+    secureExecution = false
+    if script ~= "OnClick" and frame.scripts[script] then frame.scripts[script](frame) end
+    return action
+end
+local function click(frame)
+    wrapped(frame, "OnClick", "LeftButton", true)
+    return wrapped(frame, "OnClick", "LeftButton", false)
+end
+
+module:OnEnable()
+module:FinishRestore()
+assert(specs.visibility.get() == "group" and not specs.giants.get() and not module.frame,
+    "defaults must not display unselected consumables")
+specs.hideUnavailable.set(true)
+specs.giants.set(true)
+assert(not module.frame, "an empty hidden-only selection must not create a bar")
+auras[11405] = { expirationTime = 101 }
+fire("UNIT_AURA", "player")
+assert(button("giants").shown and button("giants").state == "active",
+    "an active buff must create a visible button even without an item")
+now = 102
+tick()
+assert(not button("giants").shown, "a buff expiring must hide its out-of-stock button")
+now, auras[11405] = 100, nil
+counts[9206] = 3
+fire("BAG_UPDATE_DELAYED")
+assert(module.frame, "acquiring a hidden selection must create the bar")
+specs.hideUnavailable.set(false)
+local giants = assert(button("giants"))
+assert(giants.attributes.type1 == "item" and giants.attributes.item == "item:9206"
+    and giants.attributes.useOnKeyDown == false and giants.clicks[2] == "LeftButtonUp")
+assert(giants.icon.texture == 109206 and giants.border.blendMode == "ADD",
+    "the status border must not obscure the item icon")
+assert(not module.frame.shown and giants.state == "missing" and giants.count.text == "3")
+group = true fire("GROUP_ROSTER_UPDATE")
+assert(module.frame.shown, "party must show the default group bar")
+auras[11405] = { expirationTime = 190 }
+fire("UNIT_AURA", "player")
+assert(giants.state == "active" and giants.timer.text == "1:30" and giants.icon.alpha == 0.5)
+auras[11405] = nil counts[9206] = 0 tick()
+assert(giants.state == "missing" and giants.count.text == "0" and giants.border.color[1] == 1
+    and giants.border.color[2] == 0.15 and giants.icon.desaturated,
+    "missing item must have a distinct red state and gray icon")
+auras[11405] = { expirationTime = 190 }
+tick()
+assert(giants.state == "active" and giants.icon.desaturated,
+    "an active buff remains active when its item is out of stock")
+assert(not specs.hideUnavailable.get(), "unavailable items are shown by default")
+specs.hideUnavailable.set(true)
+assert(giants.shown and module.frame.shown and giants.state == "active",
+    "hide mode must retain active buffs with no item in bags")
+auras[11405] = nil
+fire("UNIT_AURA", "player")
+assert(not giants.shown and not module.frame.shown, "missing buffs with no item must be hidden")
+auras[11405] = { expirationTime = 190 }
+fire("UNIT_AURA", "player")
+assert(giants.shown and giants.state == "active", "an active buff must restore its hidden icon")
+counts[9206] = 2
+fire("BAG_UPDATE_DELAYED")
+assert(giants.shown and module.frame.shown and not giants.icon.desaturated,
+    "acquiring an item must reveal its button")
+inCombat = true
+counts[9206] = 0
+auras[11405] = nil
+fire("BAG_UPDATE_DELAYED")
+assert(giants.shown and giants.icon.desaturated, "hiding must wait until combat ends")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(not giants.shown and not module.frame.shown, "missing buffs with no item must hide after combat")
+inCombat = true
+auras[11405] = { expirationTime = 190 }
+fire("UNIT_AURA", "player")
+assert(not giants.shown, "a newly active hidden buff cannot change protected visibility during combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(giants.shown and giants.state == "active", "an active buff must reappear after combat")
+auras[11405] = nil
+fire("UNIT_AURA", "player")
+assert(not giants.shown)
+auras[11405] = secretValue
+fire("UNIT_AURA", "player")
+assert(giants.shown and giants.state == "unknown", "unknown buffs must not be hidden with zero stock")
+auras[11405] = nil
+fire("UNIT_AURA", "player")
+assert(not giants.shown, "a confirmed missing buff with zero stock must hide")
+counts[9206] = secretValue
+fire("BAG_UPDATE_DELAYED")
+assert(giants.shown and giants.count.text == "?" and not giants.icon.desaturated,
+    "unreadable item counts must not be hidden or shown as unavailable")
+counts[9206] = 0
+fire("BAG_UPDATE_DELAYED")
+assert(not giants.shown, "a known zero count must hide the button again")
+inCombat = true
+counts[9206] = 2
+fire("BAG_UPDATE_DELAYED")
+specs.hideUnavailable.set(false)
+assert(not giants.shown, "replenishment and visibility option changes must wait until combat ends")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(giants.shown and not giants.icon.desaturated, "show mode must restore buttons after combat")
+counts[9206] = 0
+fire("BAG_UPDATE_DELAYED")
+assert(giants.shown and giants.icon.desaturated, "show mode must retain unavailable buttons")
+specs.hideUnavailable.set("invalid")
+assert(not specs.hideUnavailable.get(), "invalid unavailable-item settings must be rejected")
+auras[11405] = secretValue tick()
+assert(giants.state == "unknown" and giants.timer.text == "?", "secret auras are not missing")
+
+specs.visibility.set("raid")
+assert(not module.frame.shown)
+raid = true fire("GROUP_ROSTER_UPDATE")
+assert(module.frame.shown)
+raid, group = false, false
+specs.visibility.set("always")
+assert(module.frame.shown)
+specs.visibility.set("invalid")
+assert(specs.visibility.get() == "always")
+specs.mainhand.set(true)
+local main = assert(button("mainhand"))
+assert(main.attributes.item == "item:20749" and main.state == "missing")
+enchants[1] = {
+    { hasEnchant = true, enchantType = 3, timeLeft = 100000 },
+    { hasEnchant = true, enchantType = 1, timeLeft = 120000 },
+}
+tick()
+assert(main.state == "active" and main.timer.text == "2:00")
+specs.mainItem.set("12404")
+assert(main.attributes.item == "item:12404")
+
+inCombat = true
+auras[11405] = nil
+specs.mainItem.set("20748")
+specs.giants.set(false)
+specs.visibility.set("raid")
+tick()
+assert(main.attributes.item == "item:12404" and main.itemID == 12404 and giants.shown,
+    "in-combat changes must not change secure actions or their displayed item")
+assert(giants.state == "unknown", "combat aura absence is not confirmed missing")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(main.attributes.item == "item:20748" and not giants.shown and not module.frame.shown,
+    "deferred selections, item and visibility must apply after combat")
+
+specs.visibility.set("always")
+enchants[1] = { { hasEnchant = true, enchantType = 1, timeLeft = secretValue } }
+tick()
+assert(main.state == "unknown", "secret enchant time must not be interpreted")
+C_Item.GetWeaponEnchantInfo = nil
+GetWeaponEnchantInfo = function() return true, 60000, 0, 0, false, nil end
+tick()
+assert(main.state == "active" and main.timer.text == "1:00", "legacy weapon enchant results must be supported")
+specs.offhand.set(true)
+assert(button("offhand").state == "missing")
+
+for _, key in ipairs({ "giants", "mongoose", "agility", "intellect", "sages", "bruteforce",
+    "arcane", "firepower", "shadowpower", "frostpower", "firewater" }) do specs[key].set(true) end
+specs.fire_protection.set(true)
+local fireProtection = assert(button("fire_protection"))
+assert(fireProtection.point[5] == -110, "protection row must follow all normal rows")
+specs.offhand.set(false)
+assert(fireProtection.point[5] == -55, "protection row must move when normal items fit in one row")
+
+specs.squid.set(true)
+auras[18192] = { expirationTime = 200 }
+tick()
+assert(button("squid").state == "missing", "old Grilled Squid aura must not count in Forever")
+auras[1249523] = { expirationTime = 200 }
+auras[1310077] = { expirationTime = 200 }
+specs.cunning.set(true)
+auras[1250918] = { expirationTime = 200 }
+tick()
+assert(button("squid").state == "active" and button("firepower").state == "active",
+    "Forever food and Holy Power buffs must use their current aura IDs")
+assert(button("cunning").attributes.item == "item:250328" and button("cunning").state == "active",
+    "Forever elixirs must be selectable, clickable and tracked")
+
+assert(specs.confirmation.get() == "flasks", "confirmation defaults to flasks")
+specs.titans.set(true)
+specs.natural_accuracy.set(true)
+local flask, naturalFlask = button("titans"), button("natural_accuracy")
+assert(not click(flask) and flask.confirm.text == "Confirm", "first flask click must only request confirmation")
+assert(click(flask) == "item:13510" and flask.confirm.text == "", "second flask click must use the item and reset")
+assert(not click(flask))
+wrapped(flask, "OnLeave")
+assert(flask.confirm.text == "" and not click(flask), "moving away must cancel confirmation")
+wrapped(flask, "OnHide")
+assert(not click(flask), "hiding the button must cancel confirmation")
+assert(not click(naturalFlask) and click(naturalFlask) == "item:274273",
+    "Forever flasks must also require confirmation")
+assert(click(giants) == "item:9206", "non-flasks must remain single-click in flask mode")
+specs.confirmation.set("all")
+assert(not click(giants) and click(giants) == "item:9206", "all mode must confirm elixirs")
+assert(not click(main) and click(main) == "item:20748", "all mode must confirm weapon items")
+assert(not click(giants))
+inCombat = true
+specs.confirmation.set("never")
+assert(click(giants) == "item:9206" and not click(giants),
+    "in-combat changes must preserve the previous secure confirmation mode")
+assert(click(giants) == "item:9206" and not click(flask) and click(flask) == "item:13510",
+    "confirmation must work for new click pairs during combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(click(flask) == "item:13510" and click(giants) == "item:9206",
+    "never mode must use items on the first click after combat")
+specs.confirmation.set("invalid")
+assert(specs.confirmation.get() == "never", "invalid confirmation modes must be rejected")
+
+specs.dumplings.set(true)
+specs.stag_steak.set(true)
+auras[1248422] = { expirationTime = 200 }
+tick()
+assert(button("dumplings").state == "active" and button("stag_steak").state == "active",
+    "items sharing an aura cannot be distinguished")
+local tooltipLines = {}
+GameTooltip = {
+    SetOwner = function() end, SetHyperlink = function() end, Show = function() end,
+    AddLine = function(_, text) tooltipLines[#tooltipLines + 1] = text end,
+}
+button("stag_steak").scripts.OnEnter(button("stag_steak"))
+assert(tooltipLines[2] and tooltipLines[2]:find("different strengths", 1, true)
+    and specs.stag_steak.tooltip:find("different strengths", 1, true),
+    "shared-effect limitations must be explained in both tooltips")
+
+auras[1249523], auras[1310077], auras[1250918], auras[1248422] = nil, nil, nil, nil
+GetWeaponEnchantInfo = function() return true, 60000, 0, 0, false, nil end
+specs.hideUnavailable.set(true)
+assert(main.shown and main.state == "active", "active weapon enchants must remain visible without their item")
+GetWeaponEnchantInfo = function() return false, nil, nil, nil, false, nil end
+fire("PLAYER_EQUIPMENT_CHANGED")
+assert(not main.shown, "missing weapon enchants with no application item must hide")
+counts[13452], counts[13457] = 1, 1
+fire("BAG_UPDATE_DELAYED")
+assert(button("mongoose").shown and fireProtection.shown and fireProtection.point[5] == -55,
+    "available items and protections must be laid out without gaps")
+counts[13452] = 0
+fire("BAG_UPDATE_DELAYED")
+assert(not button("mongoose").shown and fireProtection.point[5] == 0,
+    "the protection row must move up when all normal items are hidden")
+counts[20748] = 1
+fire("BAG_UPDATE_DELAYED")
+assert(main.shown, "weapon reminders must use the chosen application's bag count")
+specs.mainItem.set("12404")
+assert(not main.shown, "changing to an unavailable weapon item must hide its reminder")
+
+module:LoadPersistentState({ position = { x = 25, y = -75 } })
+local state = module:GetPersistentState()
+assert(state.position.x == 25 and state.position.y == -75 and module.frame.point[4] == 25)
+module:LoadPersistentState({ position = { x = 0 / 0, y = 0 } })
+assert(module:GetPersistentState().position.x == 25)
+specs.enabled.set(false)
+assert(tickers[#tickers].cancelled and not module.frame.shown)
+specs.hideUnavailable.set(false)
+specs.enabled.set(true)
+
+counts[9206], counts[13452], counts[13510] = 2, 1, secretValue
+local savesBefore = saved
+module:ToggleEditor()
+local editor = assert(module.editor)
+assert(editor:IsShown() and saved == savesBefore, "opening the manager must not alter selections")
+local rows = {}
+for _, row in ipairs(editor.rows) do rows[row.entry.key] = row end
+assert(rows.giants.point[5] > rows.mongoose.point[5] and rows.mongoose.point[5] > rows.titans.point[5],
+    "owned items must sort alphabetically before unavailable and unreadable counts")
+assert(rows.nightfin.point[5] > rows.titans.point[5], "known empty counts sort before unknown counts")
+assert(rows.giants.background.color[2] > rows.titans.background.color[2] and rows.titans.count.text == "Bags: ?",
+    "owned items are highlighted and unknown counts remain distinct")
+editor.viewButtons["In bags"].scripts.OnClick()
+assert(rows.giants.shown and rows.mongoose.shown and not rows.titans.shown and not rows.cunning.shown,
+    "in-bags view includes only known positive counts")
+editor.viewButtons.All.scripts.OnClick()
+editor.categoryButtons.Flasks.scripts.OnClick()
+assert(rows.titans.shown and not rows.giants.shown, "category filters must limit the list")
+editor.categoryButtons.All.scripts.OnClick()
+editor.search:SetText("cUNnING")
+editor.search.scripts.OnTextChanged()
+assert(rows.cunning.shown and not rows.giants.shown, "search must be case insensitive")
+editor.search:SetText("brilliant mana oil")
+editor.search.scripts.OnTextChanged()
+assert(not rows.mainhand.shown, "weapon search reflects the selected application item")
+editor.search:SetText("no such consumable")
+editor.search.scripts.OnTextChanged()
+assert(editor.empty.shown, "empty results explain why no rows are visible")
+editor.search:SetText("brilliant mana oil")
+editor.search.scripts.OnTextChanged()
+specs.mainItem.set("20748")
+assert(rows.mainhand.shown and rows.mainhand.name.text:find("Brilliant Mana Oil", 1, true),
+    "changing the weapon item refreshes its label and search")
+editor.search:SetText("")
+editor.search.scripts.OnTextChanged()
+editor.viewButtons.Tracked.scripts.OnClick()
+assert(rows.cunning.shown and rows.titans.shown and not rows.nightfin.shown,
+    "tracked view shows selected items regardless of stock")
+local before = saved
+inCombat = true
+local oldItem = main.attributes.item
+assert(button("cunning").shown)
+rows.cunning.scripts.OnClick()
+assert(not specs.cunning.get() and saved == before + 1 and not rows.cunning.shown
+    and main.attributes.item == oldItem and button("cunning").shown,
+    "manager selection saves immediately and defers protected changes in combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(not button("cunning").shown, "deferred manager selection applies after combat")
+editor.viewButtons.All.scripts.OnClick()
+counts[250328] = 4
+fire("BAG_UPDATE_DELAYED")
+assert(rows.cunning.count.text == "Bags: 4" and rows.cunning.point[5] > rows.giants.point[5],
+    "bag updates refresh counts and owned-first alphabetical order")
+tooltipLines = {}
+rows.stag_steak.scripts.OnEnter(rows.stag_steak)
+assert(tooltipLines[1] and tooltipLines[1]:find("different strengths", 1, true),
+    "manager tooltips explain shared effects")
+editor.scroll:SetVerticalScroll(200)
+editor.categoryButtons.Weapons.scripts.OnClick()
+assert(editor.scroll:GetVerticalScroll() == 0 and rows.mainhand.shown and not rows.giants.shown,
+    "changing filters resets scrolling")
+editor.categoryButtons.Drinks.scripts.OnClick()
+local drinks = {
+    { "rumsey_rum", 17048, 20875 }, { "rumsey_light", 20709, 25037 },
+    { "rumsey_dark", 21114, 25722 }, { "rumsey_black", 21151, 25804 },
+    { "gordok_grog", 18269, 22789 },
+}
+local drinksBefore = saved
+for _, drink in ipairs(drinks) do
+    local key, item = drink[1], drink[2]
+    assert(rows[key].shown and not specs[key].get(), "stamina drinks must appear unselected in the Drinks category")
+    rows[key].scripts.OnClick()
+    assert(specs[key].get() and button(key).attributes.item == "item:" .. item
+        and click(button(key)) == "item:" .. item, "selecting a drink must bind its own item")
+end
+assert(saved == drinksBefore + #drinks and not rows.giants.shown,
+    "drink selections must save and the filter must exclude other categories")
+for _, active in ipairs(drinks) do
+    auras[active[3]] = { expirationTime = 200 }
+    fire("UNIT_AURA", "player")
+    for _, drink in ipairs(drinks) do
+        assert(button(drink[1]).state == (drink == active and "active" or "missing"),
+            "drink reminders must recognize their own buff, not another drink's")
+    end
+    auras[active[3]] = nil
+end
+module:ToggleEditor()
+assert(not editor:IsShown(), "manager action toggles its window")
+
+for _, spec in pairs(specs) do if spec.hidden then spec.set(false) end end
+for _, key in ipairs({ "fire_protection", "free_action", "major_frenzy", "rumsey_dark",
+    "squid", "mainhand", "firewater", "cunning", "giants", "natural_accuracy", "titans" }) do
+    specs[key].set(true)
+end
+local function assertOrder(expected)
+    for index, key in ipairs(expected) do
+        local item = assert(button(key))
+        assert(item.shown and item.point[4] == ((index - 1) % 12) * 42
+            and item.point[5] == -math.floor((index - 1) / 12) * 55,
+            key .. " must be in its category's expected bar position")
+    end
+end
+assertOrder({ "titans", "natural_accuracy", "giants", "cunning", "firewater", "mainhand",
+    "squid", "rumsey_dark", "major_frenzy", "free_action" })
+assert(fireProtection.point[4] == 0 and fireProtection.point[5] == -55,
+    "protection potions remain on a separate row")
+specs.titans.set(false)
+inCombat = true
+specs.titans.set(true)
+assert(not flask.shown and naturalFlask.point[4] == 0, "bar reordering must be deferred during combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(flask.shown and flask.point[4] == 0 and naturalFlask.point[4] == 42,
+    "deferred selections must restore the category order after combat")
+for _, key in ipairs({ "mongoose", "agility", "intellect", "sages", "bruteforce" }) do specs[key].set(true) end
+assertOrder({ "titans", "natural_accuracy", "giants", "mongoose", "agility", "intellect", "sages",
+    "bruteforce", "cunning", "firewater", "mainhand", "squid", "rumsey_dark", "major_frenzy", "free_action" })
+assert(fireProtection.point[5] == -110, "protection row must follow wrapped normal rows")
+for _, spec in pairs(specs) do if spec.hidden then spec.set(false) end end
+counts[13510], counts[9206], counts[13928], counts[21114], counts[250943] = 0, 1, 1, 1, 1
+auras[17626] = nil
+specs.hideUnavailable.set(true)
+for _, key in ipairs({ "titans", "giants", "squid", "rumsey_dark", "major_frenzy" }) do specs[key].set(true) end
+assert(not flask.shown)
+assertOrder({ "giants", "squid", "rumsey_dark", "major_frenzy" })
+auras[17626] = { expirationTime = 200 }
+fire("UNIT_AURA", "player")
+assertOrder({ "titans", "giants", "squid", "rumsey_dark", "major_frenzy" })
+print("Consumables tests passed")

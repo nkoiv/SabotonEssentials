@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Saboton Essentials
-## Notes: Party cooldowns, dungeon exits, lava swimming, chat-tab visibility, extra-attack sounds, gathering timers, tank-target marks, and configurable death sounds.
+## Notes: Consumable reminders, party cooldowns, dungeon exits, lava swimming, chat tabs, gathering timers, tank-target marks, and combat alerts.
 ## Author: nikok
-## Version: 0.10.4-beta
+## Version: 1.1.0-beta.3
 ## DefaultState: enabled
 ## IconTexture: Interface\Icons\Spell_Frost_FrostNova
 ## SavedVariables: SabotonEssentialsDB
@@ -21,6 +21,7 @@ src\Modules\LavaSwim.lua
 src\Modules\MobTimer.lua
 src\Modules\MobDeathProbe.lua
 src\Modules\PartyCooldownTracker.lua
+src\Modules\Consumables.lua
 src\Modules\AutoGhetto.lua
 src\Modules\WowheadLink.lua
 src\Modules\ChatTabs.lua

@@ -227,7 +227,7 @@ assert(hasMessage(debugGuest, "send ASK to DebugHelper"))
 assert(hasMessage(debugHelper, "received ASK from DebugGuest"))
 assert(hasMessage(debugHelper, "helper state: opted-in=true, ready=true, solo=true"))
 assert(hasMessage(debugGuest, "received READY from DebugHelper"))
-assert(#debugGuest.invites == 1, "debugging must not change the handshake")
+assert(#debugHelper.invites == 1, "debugging must not change the handshake")
 
 -- The compact button is visible only while solo in a dungeon and starts at
 -- three quarters of the screen width. Its header saves and restores movement.
@@ -310,8 +310,8 @@ setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Other1", "Other2", "Other3", "Other4", "Other5", "Other6", "Other7", "Helper" })
-assert(#guest.invites == 1 and guest.invites[1] == "Helper")
-assert(#guest.sent == 9 and now == 100)
+assert(#helper.invites == 1 and helper.invites[1] == "Guest" and #guest.invites == 0)
+assert(#guest.sent == 10 and now == 100)
 
 -- A throttled probe stays queued and cannot authorize an unsolicited offer.
 setup()
@@ -328,7 +328,7 @@ guest.module:Start()
 event(guest, "WHO_LIST_UPDATE")
 tick(guest)
 local probeToken = assert(guest.sent[1].packet:match("^ASK|(%d+)$"))
-event(guest, "CHAT_MSG_ADDON", "SEGH1", "OFFER|" .. probeToken, "WHISPER", "Helper")
+event(guest, "CHAT_MSG_ADDON", "SEGH2", "OFFER|" .. probeToken, "WHISPER", "Helper")
 assert(#guest.sent == 1 and #guest.invites == 0)
 tick(guest, 1.25)
 C_ChatInfo.SendAddonMessage = originalSend
@@ -353,7 +353,7 @@ assert(reserveAttempts == 1 and #guest.invites == 0)
 tick(guest, 1.25)
 deliver()
 C_ChatInfo.SendAddonMessage = originalSend
-assert(reserveAttempts == 2 and #guest.invites == 1)
+assert(reserveAttempts == 2 and #helper.invites == 1 and #guest.invites == 0)
 
 -- A reservation that remains throttled stops at its deadline without an
 -- invite, and reports the cause rather than claiming the helper failed to join.
@@ -384,29 +384,79 @@ assert(guest.module.status.text == "Searching")
 tick(guest, 0.01)
 assert(guest.module.status.text == "Timed out")
 
--- A matching opt-in handshake reaches an invite, then promotes and leaves only
--- after the actual group and new leader are observed.
+-- The helper invites, and the requester accepts only the matching invite and
+-- leaves only after observing the helper as leader of the correct group.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Guest", "Helper" })
-assert(guest.query == "1-60" and #guest.invites == 1 and guest.invites[1] == "Helper")
-event(helper, "PARTY_INVITE_REQUEST", "SomeoneElse")
-assert(helper.accepted == 0)
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(helper.accepted == 1)
-helper.popup = { kind = "PARTY_INVITE" }
-group(helper, "Guest", "peer")
-tick(helper)
-assert(helper.hiddenPopup and helper.hiddenPopup.inviteAccepted == 1 and not helper.popup,
-    "only a confirmed accepted invite should have its popup dismissed")
-group(guest, "Helper", "player")
-assert(guest.promotions == 1 and guest.promotedName == "Helper" and guest.leaves == 0)
-guest.leader = "peer"
-event(guest, "PARTY_LEADER_CHANGED")
-assert(guest.leaves == 1)
+assert(guest.query == "1-60" and #helper.invites == 1 and helper.invites[1] == "Guest" and #guest.invites == 0)
+event(guest, "PARTY_INVITE_REQUEST", "SomeoneElse")
+assert(guest.accepted == 0)
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+assert(guest.accepted == 1)
+guest.popup = { kind = "PARTY_INVITE" }
+group(guest, "Helper", "peer")
+assert(guest.hiddenPopup and guest.hiddenPopup.inviteAccepted == 1 and not guest.popup,
+    "the accepted invite popup should be dismissed before leaving the confirmed group")
+assert(guest.promotions == 0 and guest.leaves == 1)
 event(guest, "GROUP_ROSTER_UPDATE")
 assert(guest.leaves == 1)
+
+-- A helper must not invite until the requester has received READY and sent GO.
+-- Duplicate or mismatched GO packets cannot cause another invite.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
+assert(#helper.invites == 0)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Stranger")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|87654321", "WHISPER", "Guest")
+assert(#helper.invites == 0)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+assert(#helper.invites == 1 and helper.invites[1] == "Guest")
+
+-- Old-protocol clients must not participate in the reversed invite flow.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+assert(#helper.sent == 0 and #helper.invites == 0)
+
+-- A blocked helper invite is reported to both players and ends the search.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+local inviteUnit = C_PartyInfo.InviteUnit
+C_PartyInfo.InviteUnit = function() error("blocked") end
+start(guest, { "Helper" })
+C_PartyInfo.InviteUnit = inviteUnit
+assert(hasMessage(helper, "inviting the requester failed or was blocked"))
+assert(hasMessage(guest, "helper could not send the invite"))
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+assert(guest.accepted == 0 and guest.leaves == 0)
+
+-- Cancellation before GO invalidates the helper reservation.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "CANCEL|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+assert(#helper.invites == 0)
+
+-- Expired invitations must not be accepted even without an intervening tick.
+setup()
+guest, helper = client("Guest", true), client("Helper", false)
+host(helper, true)
+start(guest, { "Helper" })
+now = now + 20
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+assert(guest.accepted == 0 and guest.module.status.text == "Timed out")
 
 -- Guild-only mode queries all guild levels and never probes similarly named
 -- guilds, other realms, or rows whose guild is unavailable.
@@ -421,8 +471,8 @@ start(guest, {
     { fullName = "Unknown" },
     { fullName = "Helper", fullGuildName = "The Guild-HomeRealm" },
 })
-assert(guest.query == 'g-"The Guild"' and #guest.invites == 1 and guest.invites[1] == "Helper")
-assert(#guest.sent == 2 and guest.sent[1].target == "Helper" and guest.sent[2].target == "Helper")
+assert(guest.query == 'g-"The Guild"' and #helper.invites == 1 and helper.invites[1] == "Guest")
+assert(#guest.sent == 3 and guest.sent[1].target == "Helper" and guest.sent[2].target == "Helper")
 local warnedMissingGuild
 for _, message in ipairs(guest.messages) do
     if message:find("no readable guild", 1, true) then warnedMissingGuild = true end
@@ -457,15 +507,14 @@ for _, change in ipairs({ "guild", "setting" }) do
     assert(#guest.sent == 0 and guest.module.status.text == "Cancelled", change)
 end
 
--- A surname split across UnitName returns must still use the chosen full
--- player name, rather than a unit token, when promoting.
+-- A surname split across UnitName returns must still match the chosen helper.
 setup()
 guest, helper = client("Guest", true), client("Helper Axe", false)
 host(helper, true)
 start(guest, { "Helper Axe" })
 guest.peerSecond = "Axe"
-group(guest, "Helper", "player")
-assert(guest.promotedName == "Helper Axe" and guest.promotions == 1)
+group(guest, "Helper", "peer")
+assert(guest.leaves == 1 and guest.promotions == 0)
 
 -- A background Who request must restore only registrations it changed, after
 -- the event dispatch, including cancellation and a late response.
@@ -509,26 +558,26 @@ setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-event(helper, "PARTY_INVITE_REQUEST", "SomeoneElse")
-helper.popup = { kind = "PARTY_INVITE" }
-group(helper, "Guest", "peer")
-tick(helper)
-assert(helper.popup and not helper.hiddenPopup, "never hide a newer unrelated invite")
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+event(guest, "PARTY_INVITE_REQUEST", "SomeoneElse")
+guest.popup = { kind = "PARTY_INVITE" }
+group(guest, "Helper", "peer")
+tick(guest)
+assert(guest.popup and not guest.hiddenPopup, "never hide a newer unrelated invite")
 
--- A failed acceptance must leave the invitation popup for the helper.
+-- A failed acceptance must leave the invitation popup for the requester.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
 local acceptGroup = AcceptGroup
 AcceptGroup = function() return false end
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
 AcceptGroup = acceptGroup
-helper.popup = { kind = "PARTY_INVITE" }
-group(helper, "Guest", "peer")
-tick(helper)
-assert(helper.popup and not helper.hiddenPopup)
+guest.popup = { kind = "PARTY_INVITE" }
+group(guest, "Helper", "peer")
+tick(guest)
+assert(guest.popup and not guest.hiddenPopup)
 
 -- Roster data can become readable after the group event; leadership can also
 -- change without a subsequent roster event.
@@ -536,26 +585,25 @@ setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
-group(guest, nil, "player")
+group(guest, nil, nil)
 assert(guest.promotions == 0 and guest.leaves == 0)
 guest.peer = "Helper"
 tick(guest)
-assert(guest.promotions == 1 and guest.leaves == 0)
+assert(guest.promotions == 0 and guest.leaves == 0)
 guest.leader = "peer"
 tick(guest, 0.25)
 assert(guest.leaves == 1)
 
--- Wait for the client's leader flag rather than treating an incomplete roster
--- as proof that the player cannot promote.
+-- Wait for the client's leader flag rather than acting on an incomplete roster.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
 group(guest, "Helper", nil)
 assert(guest.promotions == 0 and guest.leaves == 0)
-guest.leader = "player"
+guest.leader = "peer"
 tick(guest)
-assert(guest.promotions == 1)
+assert(guest.leaves == 1 and guest.promotions == 0)
 
 -- Offers that arrive after the final probe must still be usable.
 setup()
@@ -568,7 +616,7 @@ event(guest, "WHO_LIST_UPDATE")
 tick(guest)
 tick(guest, 1.25)
 deliver()
-assert(#guest.invites == 1)
+assert(#helper.invites == 1 and #guest.invites == 0)
 
 -- A response from a player who was not probed cannot select a helper.
 setup()
@@ -579,8 +627,8 @@ guest.module:Start()
 event(guest, "WHO_LIST_UPDATE")
 tick(guest)
 local token = assert(guest.sent[1].packet:match("^ASK|(%d+)$"))
-event(guest, "CHAT_MSG_ADDON", "SEGH1", "OFFER|" .. token, "WHISPER", "Stranger")
-event(guest, "CHAT_MSG_ADDON", "SEGH1", "READY|" .. token, "WHISPER", "Stranger")
+event(guest, "CHAT_MSG_ADDON", "SEGH2", "OFFER|" .. token, "WHISPER", "Stranger")
+event(guest, "CHAT_MSG_ADDON", "SEGH2", "READY|" .. token, "WHISPER", "Stranger")
 assert(#guest.invites == 0 and #guest.sent == 1)
 
 -- No opt-in or group membership prevents hosting.
@@ -590,9 +638,9 @@ for _, condition in ipairs({ "disabled", "group" }) do
     if condition ~= "disabled" then host(helper, true) end
     if condition == "group" then helper.group = true end
     start(guest, { "Helper" })
-    assert(#helper.sent == 0 and #guest.invites == 0, condition)
-    event(helper, "PARTY_INVITE_REQUEST", "Guest")
-    assert(helper.accepted == 0, condition)
+    assert(#helper.sent == 0 and #helper.invites == 0, condition)
+    event(guest, "PARTY_INVITE_REQUEST", "Helper")
+    assert(guest.accepted == 0, condition)
 end
 
 -- A solo helper can assist from another instance type or in combat, but the requester
@@ -604,28 +652,25 @@ for _, condition in ipairs({ "outside", "raid", "combat" }) do
     helper.combat = condition == "combat"
     host(helper, true)
     start(guest, { "Helper" })
-    assert(#guest.invites == 1, condition .. ": helper should offer")
-    event(helper, "PARTY_INVITE_REQUEST", "Guest")
-    assert(helper.accepted == 1, condition .. ": helper should accept")
-    group(guest, "Helper", "player")
-    assert(guest.promotions == 1 and guest.leaves == 0, condition .. ": wait for leadership")
-    guest.leader = "peer"
-    event(guest, "PARTY_LEADER_CHANGED")
-    assert(guest.leaves == 1, condition .. ": leave only after the handoff")
+    assert(#helper.invites == 1 and #guest.invites == 0, condition .. ": helper should invite")
+    event(guest, "PARTY_INVITE_REQUEST", "Helper")
+    assert(guest.accepted == 1, condition .. ": requester should accept")
+    group(guest, "Helper", "peer")
+    assert(guest.promotions == 0 and guest.leaves == 1, condition .. ": leave helper's group")
 end
 
--- An unsolicited or expired reservation cannot authorize auto-accepting.
+-- An unsolicited or expired reservation cannot authorize inviting.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(#helper.sent == 0 and helper.accepted == 0)
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+assert(#helper.sent == 0 and #helper.invites == 0)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
 tick(helper, 21)
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(helper.accepted == 0)
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+assert(#helper.invites == 0)
 
 -- Cancelling revokes an outstanding reservation, but never changes a group.
 setup()
@@ -635,8 +680,8 @@ start(guest, { "Helper" })
 current = guest
 guest.module:HandleCommand("cancel")
 deliver()
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(helper.accepted == 0 and guest.leaves == 0)
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+assert(guest.accepted == 0 and guest.leaves == 0)
 
 -- A requester entering combat before the group forms revokes the reservation.
 setup()
@@ -646,43 +691,43 @@ start(guest, { "Helper" })
 guest.combat = true
 event(guest, "PLAYER_REGEN_DISABLED")
 deliver()
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(helper.accepted == 0)
+event(guest, "PARTY_INVITE_REQUEST", "Helper")
+assert(guest.accepted == 0)
 
 -- Opting out or changing circumstances after an offer revokes it.
 for _, condition in ipairs({ "off", "group" }) do
     setup()
     guest, helper = client("Guest", true), client("Helper", false)
     host(helper, true)
-    event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+    event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
     if condition == "off" then host(helper, false)
     elseif condition == "group" then helper.group = true end
     tick(helper)
     helper.group, helper.inside, helper.combat = false, false, false
-    event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
-    event(helper, "PARTY_INVITE_REQUEST", "Guest")
-    assert(helper.accepted == 0, condition)
+    event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
+    event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+    assert(#helper.invites == 0, condition)
 end
 
 -- A helper in a dungeon cannot offer or keep an offer after entering one.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
 assert(#helper.sent == 1, "an outdoor helper should offer")
 helper.inside, helper.kind = true, "party"
 event(helper, "ZONE_CHANGED_NEW_AREA")
 tick(helper)
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "RESERVE|12345678", "WHISPER", "Guest")
-event(helper, "PARTY_INVITE_REQUEST", "Guest")
-assert(#helper.sent == 1 and helper.accepted == 0,
-    "entering a dungeon must revoke the offer and prevent invite acceptance")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "RESERVE|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "GO|12345678", "WHISPER", "Guest")
+assert(#helper.sent == 1 and #helper.invites == 0,
+    "entering a dungeon must revoke the offer and prevent inviting")
 
 -- A request received while already in a dungeon must not produce an offer.
 setup()
 guest, helper = client("Guest", true), client("Helper", true)
 host(helper, true)
-event(helper, "CHAT_MSG_ADDON", "SEGH1", "ASK|12345678", "WHISPER", "Guest")
+event(helper, "CHAT_MSG_ADDON", "SEGH2", "ASK|12345678", "WHISPER", "Guest")
 assert(#helper.sent == 0, "a solo helper in a dungeon must not offer")
 
 -- Never promote or leave an unrelated or larger group.
@@ -699,28 +744,25 @@ for _, condition in ipairs({ "wrong-peer", "extra-member", "raid", "combat", "ou
     assert(guest.promotions == 0 and guest.leaves == 0, condition)
 end
 
--- Group changes after promotion must not trigger leaving.
+-- Group changes before leadership becomes readable must not trigger leaving.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
-group(guest, "Helper", "player")
+group(guest, "Helper", nil)
 guest.leader, guest.members = "peer", 2
 event(guest, "GROUP_ROSTER_UPDATE")
-assert(guest.promotions == 1 and guest.leaves == 0)
+assert(guest.promotions == 0 and guest.leaves == 0)
 
--- Blocked promotion must be reported and must not lead to an automatic leave.
+-- A group led by the requester must not be changed.
 setup()
 guest, helper = client("Guest", true), client("Helper", false)
 host(helper, true)
 start(guest, { "Helper" })
-local promote = C_PartyInfo.PromoteToLeader
-C_PartyInfo.PromoteToLeader = function() error("blocked") end
 group(guest, "Helper", "player")
-C_PartyInfo.PromoteToLeader = promote
 guest.leader = "peer"
 event(guest, "GROUP_ROSTER_UPDATE")
-assert(guest.leaves == 0 and guest.messages[#guest.messages]:find("failed or was blocked", 1, true))
+assert(guest.leaves == 0 and hasMessage(guest, "helper is not group leader"))
 
 -- A late roster event must not perform group actions after the deadline.
 setup()

@@ -2,6 +2,37 @@
 
 ## Unreleased
 
+## [1.1.0-beta.3] - 2026-12-05
+
+- Order the consumables bar by category, starting with flasks and ending with potions.
+
+## [1.1.0-beta.2] - 2026-12-05
+
+- Replace the consumables checkbox list with a searchable, filterable manager that highlights items in bags and lists them first.
+- Add stamina-boosting Rumsey Rum varieties and Gordok Green Grog under a Drinks filter.
+
+## [1.1.0-beta.1] - 2026-12-05
+
+- Fix consumables status borders obscuring item icons.
+
+## [1.1.0-beta] - 2026-12-05
+
+- Add an experimental selectable Forever consumables reminder bar with clickable items, weapon-enchant reminders, party/raid visibility options and paged fallback settings.
+- Add configurable two-click confirmation for consumables, enabled for flasks by default.
+- Gray out items not in bags or optionally hide them when their buff is also missing.
+
+## [1.0.2] - 2026-12-05
+
+- Add Mage Evocation to Party Cooldowns, with cast cooldown and active-effect tracking.
+
+## [1.0.1] - 2026-12-04
+
+- Add an optional custom Guild Discord chat label in Chat Tabs, with text entry in native and fallback options.
+- Have AutoGhetto helpers invite requesters, who accept and leave only after verifying the helper leads the group. Both players must update.
+
+## [1.0.0] - 2026-12-02
+
+- First 1.0 release; experimental features and documented client limitations remain.
 - Add reload-based switches for every feature module, retaining settings while disabled. Each module page has a compact master switch; the Modules overview covers all modules. Chat Tabs stops polling immediately when switched off and safely handles secret input focus.
 - Require AutoGhetto helpers to be outside dungeons; solo helpers may still help from other instance types or while in combat.
 

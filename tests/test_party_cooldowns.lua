@@ -7,6 +7,7 @@ local expectedPresets = {
     rebirth = { duration = 1800, minLevel = 20, class = "DRUID", ids = { 20484, 20739, 20742, 20747, 20748 } },
     layonhands = { duration = 1200, minLevel = 10, class = "PALADIN", ids = { 633, 2800, 10310 } },
     shieldwall = { duration = 900, effectDuration = 12, minLevel = 28, class = "WARRIOR", ids = { 871 } },
+    evocation = { duration = 480, effectDuration = 8, minLevel = 20, class = "MAGE", ids = { 12051 } },
 }
 for key, expected in pairs(expectedPresets) do
     local spell = assert(T.Preset(key))

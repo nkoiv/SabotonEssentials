@@ -102,6 +102,12 @@ end
 
 local function slash(message) SlashCmdList.SABOTON(message) end
 local function control(module, key) return assert(controls["SABOTONESSENTIALS_" .. module .. "_" .. key]) end
+local function consumable(addon, key)
+    for _, spec in ipairs(addon.modules.consumables:GetOptionsSchema().options) do
+        if spec.key == key then return spec end
+    end
+    error("missing consumable option " .. key)
+end
 local function said(fragment)
     for _, message in ipairs(messages) do if message:find(fragment, 1, true) then return true end end
     return false
@@ -138,6 +144,15 @@ assert(reenabled.IsModuleActive("chattabs") and control("CHATTABS", "ENABLED").g
     and control("CHATTABS", "HIDEINPUT").get() and control("CHATTABS", "FONT").get() == "arial",
     "chat tab preferences return when the module is re-enabled")
 NUM_CHAT_WINDOWS = nil
+CHAT_GUILD_DISCORD_GET = "[Guild Discord] %s: "
+session({ version = 1, modules = { chattabs = { discordLabel = "GD" } } })
+assert(CHAT_GUILD_DISCORD_GET == "[GD] %s: ", "saved Guild Discord label is restored")
+control("CHATTABS", "DISCORDLABEL").set("Discord")
+assert(SabotonEssentialsDB.modules.chattabs.discordLabel == "Discord", "Guild Discord label is saved")
+CHAT_GUILD_DISCORD_GET = "[Guild Discord] %s: "
+session(SabotonEssentialsDB)
+assert(CHAT_GUILD_DISCORD_GET == "[Discord] %s: ", "changed label survives addon reload")
+CHAT_GUILD_DISCORD_GET = nil
 
 ChatFrame1 = {
     size = 12,
@@ -169,6 +184,28 @@ assert(not control("LAVASWIM", "ACTIVE").get() and control("LAVASWIM", "MARKER")
 assert(not control("MINIMAP", "SHOWBUTTON").get(), "existing minimap preference must restore")
 assert(control("PARTYCOOLDOWNS", "VISIBILITY").get() == "group",
     "older cooldown settings without a visibility mode must default to party or raid")
+assert(control("CONSUMABLES", "VISIBILITY").get() == "group" and not consumable(addon, "giants").get(),
+    "consumables default to group visibility and no selected items")
+assert(control("CONSUMABLES", "CONFIRMATION").get() == "flasks", "flasks need confirmation by default")
+assert(not control("CONSUMABLES", "HIDEUNAVAILABLE").get(), "unavailable items are shown by default")
+control("CONSUMABLES", "ENABLED").set(false)
+consumable(addon, "giants").set(true)
+consumable(addon, "firepower").set(true)
+consumable(addon, "cunning").set(true)
+consumable(addon, "rumsey_black").set(true)
+addon.SaveSettings()
+control("CONSUMABLES", "VISIBILITY").set("raid")
+control("CONSUMABLES", "CONFIRMATION").set("all")
+control("CONSUMABLES", "HIDEUNAVAILABLE").set(true)
+local consumablesSaved = SabotonEssentialsDB
+addon = session(consumablesSaved)
+assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants").get()
+    and consumable(addon, "firepower").get() and consumable(addon, "cunning").get()
+    and consumable(addon, "rumsey_black").get()
+    and control("CONSUMABLES", "VISIBILITY").get() == "raid"
+    and control("CONSUMABLES", "CONFIRMATION").get() == "all"
+    and control("CONSUMABLES", "HIDEUNAVAILABLE").get(),
+    "consumables selection, display and visibility must survive restoration")
 assert(not control("WOWHEAD", "MENUENABLED").get(), "upgrades must default the Wowhead menu off")
 assert(not control("CHATTABS", "ENABLED").get(), "chat-tab hiding must be disabled by default")
 assert(not control("CHATTABS", "HIDEBUTTONS").get(), "chat-button hiding must be disabled by default")
