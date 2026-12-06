@@ -10,6 +10,11 @@ for _, key in ipairs({ "SetSize", "SetPoint", "ClearAllPoints", "SetAllPoints", 
 end
 function methods:GetFrameLevel() return 1 end
 function methods:GetStatusBarTexture() return self end
+function methods:SetStatusBarTexture(texture) self.texture = texture end
+function methods:SetStatusBarColor(...) self.color = { ... } end
+function methods:SetColorTexture(...) self.color = { ... } end
+function methods:GetFont() return "test-font", 12, "" end
+function methods:SetFont(font, size, flags) self.font, self.fontSize, self.fontFlags = font, size, flags end
 function methods:SetValue(value) self.value = value end
 function methods:SetText(text) self.text = text end
 function methods:Show() self.shown = true end
@@ -37,6 +42,17 @@ end
 assert(loadfile("src/Support/TimerBars.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Modules/LavaSwim.lua"))("SabotonEssentials", addon)
 module:OnEnable()
+local colorOption
+for _, spec in ipairs(module:GetOptionsSchema().options) do
+    if spec.key == "barColor" then colorOption = spec end
+end
+local function assertColor(object, r, g, b)
+    assert(object.color[1] == r and object.color[2] == g and object.color[3] == b)
+end
+assert(colorOption.get() == "red")
+assert(module.holder.bar.texture == "Interface\\TargetingFrame\\UI-StatusBar")
+assertColor(module.holder.bar, 1, 0, 0)
+assert(module.holder.text.fontFlags == "OUTLINE", "text must remain readable on bright fills and the empty background")
 local function event(unit, action, school)
     module.frame.scripts.OnEvent(module.frame, "UNIT_COMBAT", unit, action, "", secretValue, school)
 end
@@ -59,6 +75,24 @@ event("player", "WOUND", 4)
 assert(text() == "2.0")
 tick(1.3)
 assert(text() == "0.7" and math.abs(module.holder.bar.value - 0.35) < 0.0001)
+for _, preset in ipairs({
+    { "brightRed", 1, 0.15, 0.15 },
+    { "white", 1, 1, 1 },
+    { "green", 0.2, 1, 0.2 },
+}) do
+    colorOption.set(preset[1])
+    assertColor(module.holder.bar, preset[2], preset[3], preset[4])
+    assert(module.holder.bar.texture == "Interface\\Buttons\\WHITE8X8", "bright fills must not use the dark status-bar texture")
+    assertColor(module.holder.marker, 0, preset[1] == "green" and 0 or 1, 0)
+    assert(text() == "0.7" and module.frame.shown and math.abs(module.holder.bar.value - 0.35) < 0.0001,
+        "changing color must preserve the running timer")
+end
+colorOption.set("red")
+assert(module.holder.bar.texture == "Interface\\TargetingFrame\\UI-StatusBar")
+assertColor(module.holder.marker, 0, 1, 0)
+colorOption.set("invalid")
+colorOption.set({})
+assert(colorOption.get() == "red" and said("invalid bar color"), "invalid colors must be rejected with feedback")
 jumpHook()
 tick(2)
 assert(text() == "2.0", "a jump continues the cycle at the original deadline")
@@ -104,7 +138,12 @@ assert(module:GetPersistentState().position.x == 20 and module:GetPersistentStat
 function methods:RegisterEvent() error("unsupported event") end
 hooksecurefunc = nil
 assert(loadfile("src/Modules/LavaSwim.lua"))("SabotonEssentials", addon)
+for _, spec in ipairs(module:GetOptionsSchema().options) do
+    if spec.key == "barColor" then spec.set("white") end
+end
 module:OnEnable()
+assertColor(module.holder.bar, 1, 1, 1)
+assert(module.holder.bar.texture == "Interface\\Buttons\\WHITE8X8", "color set before frame creation must apply on enable")
 module:HandleCommand("on")
 assert(said("UNIT_COMBAT unavailable") and said("jump detection unavailable"))
 print("Lava swim tests passed")

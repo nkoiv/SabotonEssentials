@@ -4,12 +4,30 @@ local LavaSwim = {}
 local bars = addon.TimerBars
 local PERIOD, WIDTH, HEIGHT = 2, 260, 24
 local active, locked, markerSeconds = false, true, 0.7
+local barColor = "red"
+local colors = {
+    red = { 1, 0, 0 },
+    brightRed = { 1, 0.15, 0.15 },
+    white = { 1, 1, 1 },
+    green = { 0.2, 1, 0.2 },
+}
 local deadline, jumped, position
 local eventAvailable, jumpAvailable = false, false
 local warnedSecret, warnedFalling = false, false
 
 local function secret(value)
     return issecretvalue and issecretvalue(value)
+end
+
+local function applyColor()
+    local holder = LavaSwim.holder
+    if not holder then return end
+    local color = colors[barColor]
+    holder.bar:SetStatusBarTexture(barColor == "red" and "Interface\\TargetingFrame\\UI-StatusBar"
+        or "Interface\\Buttons\\WHITE8X8")
+    holder.bar:GetStatusBarTexture():SetDrawLayer("BACKGROUND")
+    holder.bar:SetStatusBarColor(color[1], color[2], color[3])
+    holder.marker:SetColorTexture(0, barColor == "green" and 0 or 1, 0, 1)
 end
 
 local function render()
@@ -74,6 +92,23 @@ function LavaSwim:GetOptionsSchema()
                         render()
                     end
                 end },
+            { type = "dropdown", key = "barColor", label = "Bar color", default = "red",
+                description = "Bright colors use a solid fill. The jump marker turns black on green for contrast.",
+                tooltip = "Changes the bar immediately without resetting the timer. Dark red keeps the original textured appearance.",
+                choices = {
+                    { value = "red", label = "Dark red (original)" },
+                    { value = "brightRed", label = "Bright red" },
+                    { value = "white", label = "White" },
+                    { value = "green", label = "Green" },
+                },
+                get = function() return barColor end, set = function(value)
+                    if type(value) ~= "string" or not colors[value] then
+                        addon.Print("Lava swim: invalid bar color; choose a color in Options.")
+                        return
+                    end
+                    barColor = value
+                    applyColor()
+                end },
         },
     }
 end
@@ -105,13 +140,14 @@ function LavaSwim:OnEnable()
     self.holder = holder
     holder:SetAllPoints(frame)
     holder.title:Hide()
-    holder.bar:SetStatusBarColor(1, 0, 0)
+    local font, size = holder.text:GetFont()
+    holder.text:SetFont(font, size, "OUTLINE")
     local background = frame:CreateTexture(nil, "BACKGROUND")
     background:SetAllPoints(frame)
     background:SetColorTexture(0, 0, 0, 0.7)
     holder.marker = holder:CreateTexture(nil, "OVERLAY")
     holder.marker:SetSize(3, HEIGHT)
-    holder.marker:SetColorTexture(0, 1, 0, 1)
+    applyColor()
     frame:SetScript("OnUpdate", function()
         if active then advance(GetTime()) render() end
     end)
@@ -167,7 +203,7 @@ function LavaSwim:HandleCommand(message)
         addon.Print("Lava swim " .. (active and (deadline and "on, synchronized (estimate)." or "on, waiting for fire damage.") or "off.")
             .. " UNIT_COMBAT " .. (eventAvailable and "registered" or "unavailable")
             .. "; jump hook " .. (jumpAvailable and "registered." or "unavailable."))
-    else addon.Print("Commands: /saboton lavaswim [toggle|on|off|status]; adjust position and marker in Options.") end
+    else addon.Print("Commands: /saboton lavaswim [toggle|on|off|status]; adjust position, marker and bar color in Options.") end
 end
 
 addon.RegisterModule("lavaswim", LavaSwim)

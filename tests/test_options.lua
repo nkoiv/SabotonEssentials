@@ -125,10 +125,19 @@ assert(lavaToggle.data.setting.default == false)
 lavaToggle.data.setting.set(true)
 assert(lavaToggle.data.setting.get(), "native toggle must update the lava swim setting")
 lavaToggle.data.setting.set(false)
+local lavaColor = assert(controls.SABOTONESSENTIALS_LAVASWIM_BARCOLOR)
+local colorChoices = lavaColor.data.options()
+for index, value in ipairs({ "red", "brightRed", "white", "green" }) do
+    assert(colorChoices[index][1] == value, "native options must expose every lava bar preset")
+end
+lavaColor.data.setting.set("green")
+assert(lavaColor.data.setting.get() == "green", "native color selection must update the setting")
 writes = 0
 local lavaHint
 for _, row in ipairs(categories["Lava Swim"].rows) do
-    if row.template == "SabotonOptionInfoTextTemplate" then lavaHint = row.data.text end
+    if row.template == "SabotonOptionInfoTextTemplate" and row.data.text:find("/macro", 1, true) then
+        lavaHint = row.data.text
+    end
 end
 assert(lavaHint and lavaHint:find("/macro", 1, true) and lavaHint:find("/saboton lavaswim", 1, true)
     and lavaHint:find("action bar", 1, true), "native options must show the macro instructions")

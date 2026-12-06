@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## [1.1.1-beta] - 2026-12-06
+
+- Add Lava Swim bar-color presets: original dark red, bright red, white and green, with outlined text and a contrasting jump marker. Color changes apply immediately and persist in settings.
+
 ## [1.1.0-beta.3] - 2026-12-05
 
 - Order the consumables bar by category, starting with flasks and ending with potions.

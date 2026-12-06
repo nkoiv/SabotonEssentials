@@ -123,7 +123,7 @@ conditions and coverage of the scenarios below were not recorded.
 - [ ] In a safe lava location, toggle `/saboton lavaswim` on, take several
       consecutive ticks without jumping, and compare event timestamps with the
       assumed two-second interval. Confirm the bar synchronizes on each tick.
-- [ ] Swim near the surface and jump at the green marker. Compare predicted
+- [ ] Swim near the surface and jump at the jump marker. Compare predicted
       ticks with actual damage across multiple jumps, latency conditions, and
       terrain; the 0.7-second marker is inherited from the old aura.
 - [ ] Check jump detection while swimming and falling, missed jumps, other
@@ -134,6 +134,11 @@ conditions and coverage of the scenarios below were not recorded.
 - [ ] Check the Options toggle, macro instructions and marker display in native
       and fallback settings. Create the macro as instructed, drag it to an
       action bar, and verify repeated clicks toggle the timer.
+- [ ] In native and fallback Lava Swim Options, select each bar color while
+      synchronized; confirm bright red, white and green are solid and readable,
+      the outlined text stays readable on filled and empty parts, and the jump
+      marker turns black on green. Confirm the timer does not reset, changing
+      back to dark red restores the original texture, and color survives reload.
 
 ## AutoGhetto
 

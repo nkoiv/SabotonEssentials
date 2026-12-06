@@ -15,6 +15,8 @@ function methods:GetWidth() return 1000 end
 function methods:GetEffectiveScale() return 1 end
 function methods:GetFrameLevel() return 1 end
 function methods:GetStatusBarTexture() return self end
+function methods:GetFont() return "test-font", 12, "" end
+function methods:SetFont() end
 function methods:Show() self.shown = true end
 function methods:Hide() self.shown = false end
 function methods:SetShown(value) self.shown = value end
@@ -176,11 +178,14 @@ local addon = session({ version = 1, modules = { minimap = { showButton = false 
 slash("lavaswim on")
 assert(SabotonEssentialsDB.modules.lavaswim.active == nil, "lava swim activation must not persist")
 control("LAVASWIM", "MARKER").set(1.1)
+control("LAVASWIM", "BARCOLOR").set("white")
 addon.SaveSettings()
 local lavaSaved = SabotonEssentialsDB
+assert(lavaSaved.modules.lavaswim.barColor == "white", "lava bar color must be saved through the options schema")
 addon = session(lavaSaved)
 assert(not control("LAVASWIM", "ACTIVE").get() and control("LAVASWIM", "MARKER").get() == 1.1,
     "lava swim must restore its marker but not its session-only activation")
+assert(control("LAVASWIM", "BARCOLOR").get() == "white", "lava bar color must restore after reload")
 assert(not control("MINIMAP", "SHOWBUTTON").get(), "existing minimap preference must restore")
 assert(control("PARTYCOOLDOWNS", "VISIBILITY").get() == "group",
     "older cooldown settings without a visibility mode must default to party or raid")

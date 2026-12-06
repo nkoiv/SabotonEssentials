@@ -263,9 +263,10 @@ end
 assert(lavaLauncher, "fallback options must provide a Lava Swim launcher")
 lavaLauncher.scripts.OnClick(lavaLauncher)
 local lavaSchema = addon.modules.lavaswim:GetOptionsSchema()
-local lavaCheck, lavaHint, markerLabel
+local lavaCheck, lavaHint, markerLabel, lavaColor
 for _, frame in ipairs(frames) do
     if frame.kind == "CheckButton" and frame.label == "Show lava swim timer" then lavaCheck = frame end
+    if frame.kind == "Button" and frame.text == "Dark red (original)" then lavaColor = frame end
 end
 for _, text in ipairs(fontStrings) do
     if text.value == lavaSchema.options[1].description then lavaHint = text end
@@ -275,6 +276,13 @@ assert(lavaCheck and not lavaCheck.checked and lavaHint and markerLabel,
     "fallback Lava Swim page must show the toggle, instructions, and fractional marker")
 assert(lavaHint.value:find("/macro", 1, true) and lavaHint.value:find("/saboton lavaswim", 1, true)
     and lavaHint.value:find("action bar", 1, true), "fallback options must explain macro setup")
+assert(lavaColor, "fallback Lava Swim page must expose bar color")
+local savesBeforeColor = saves
+for _, label in ipairs({ "Bright red", "White", "Green", "Dark red (original)" }) do
+    lavaColor.scripts.OnClick(lavaColor)
+    assert(lavaColor.text == label, "fallback color button must cycle through all presets")
+end
+assert(saves == savesBeforeColor + 4, "fallback color selections must save immediately")
 lavaCheck:SetChecked(true)
 lavaCheck.scripts.OnClick(lavaCheck)
 assert(lavaSchema.options[1].get(), "fallback checkbox must enable the timer")

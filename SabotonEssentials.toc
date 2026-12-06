@@ -2,7 +2,7 @@
 ## Title: Saboton Essentials
 ## Notes: Consumable reminders, party cooldowns, dungeon exits, lava swimming, chat tabs, gathering timers, tank-target marks, and combat alerts.
 ## Author: nikok
-## Version: 1.1.0-beta.3
+## Version: 1.1.1-beta
 ## DefaultState: enabled
 ## IconTexture: Interface\Icons\Spell_Frost_FrostNova
 ## SavedVariables: SabotonEssentialsDB
