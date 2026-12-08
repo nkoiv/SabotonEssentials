@@ -2,6 +2,7 @@ local _, addon = ...
 
 local Module = {}
 local enabled, locked, visibility, confirmation, hideUnavailable, hideBattlegrounds = true, true, "group", "flasks", false, true
+local instanceVisibility = "always"
 local position, frame, events, ticker, positionPending
 local buttons, selected, reported = {}, {}, {}
 local pendingLayout = false
@@ -111,6 +112,10 @@ local visibilityChoices = {
     { value = "always", label = "Always" },
     { value = "group", label = "Party or raid" },
     { value = "raid", label = "Raid only" },
+}
+local instanceVisibilityChoices = {
+    { value = "always", label = "Always" },
+    { value = "instances", label = "Only in instances" },
 }
 local confirmationChoices = {
     { value = "never", label = "Never" },
@@ -279,6 +284,16 @@ local function showForGroup()
     if visibility == "raid" then return false end
     local group, groupReadable = read(IsInGroup, "group status")
     return groupReadable and group == true
+end
+
+local function showForInstance()
+    if instanceVisibility == "always" then return true end
+    local inside, readable = read(IsInInstance, "instance status")
+    if not readable or type(inside) ~= "boolean" then
+        notify("instance status unavailable; bar hidden")
+        return false
+    end
+    return inside
 end
 
 local function inBattleground()
@@ -476,7 +491,7 @@ layout = function()
     addon.TimerBars.RefreshMovable(frame.handle)
     frame.handle:SetShown(not locked)
     frame:SetShown(enabled and (total > 0 or not locked) and (not hideBattlegrounds or not inBattleground())
-        and (not locked or showForGroup()))
+        and (not locked or (showForGroup() and showForInstance())))
     render(now)
 end
 
@@ -535,6 +550,14 @@ function Module:GetOptionsSchema()
               end
               notify("invalid visibility mode")
           end },
+        { type = "dropdown", key = "instanceVisibility", label = "Show bar by location", section = "General",
+          default = "always", choices = instanceVisibilityChoices, allowWhenDisabled = true,
+          get = function() return instanceVisibility end, set = function(v)
+              for _, choice in ipairs(instanceVisibilityChoices) do
+                  if v == choice.value then instanceVisibility = v layout() return end
+              end
+              notify("invalid instance visibility mode")
+          end, tooltip = "Combines with the group setting. Unlocking the bar temporarily bypasses both filters; battleground hiding still applies." },
         { type = "checkbox", key = "hideBattlegrounds", label = "Hide bar in battlegrounds", section = "General",
           default = true, allowWhenDisabled = true, get = function() return hideBattlegrounds end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid battleground visibility setting") return end
@@ -772,6 +795,7 @@ function Module:HandleCommand(message)
         addon.Print("Consumables: bar " .. (enabled and "enabled" or "disabled") .. (pendingLayout and " (layout updates after combat)." or "."))
     elseif message == "status" then
         addon.Print("Consumables: bar " .. (enabled and "enabled" or "disabled") .. ", visibility " .. visibility
+            .. ", location " .. instanceVisibility
             .. (pendingLayout and "; layout changes pending combat end." or "."))
     elseif message == "" or message == "options" then
         addon.modules.options:HandleCommand("consumables")

@@ -90,6 +90,11 @@ local addon = {
         tankhelper = {
             ToggleSpellEditor = function() spellOpened = true end,
             HandleCommand = function(_, command) assert(command == "move") missAnchorOpened = true end,
+            GetOptionsSchema = function() return { name = "Miss Alerts", options = {
+                { type = "checkbox", key = "enabled", section = "General", label = "Enable Miss Alerts",
+                    get = function() return true end, set = function() end },
+            }, action = { section = "General", label = "Tracked spells", button = "Manage spells...",
+                run = function() spellOpened = true end } } end,
         },
         extraattack = {
             HandleCommand = function(_, command) assert(command == "move") extraAnchorOpened = true end,
@@ -105,6 +110,7 @@ local addon = {
     },
     SaveSettings = function() saves = saves + 1 end,
     Print = function() end,
+    moduleParents = { aoetaunt = "tankhelper", disarm = "tankhelper" },
 }
 function addon.RegisterModule(key, value)
     addon.modules[key] = value
@@ -119,6 +125,7 @@ assert(loadfile("src/Modules/AutoGhetto.lua"))("SabotonEssentials", addon)
 addon.modules.autoghetto.Start = function() ghettoStarted = true end
 assert(loadfile("src/Modules/LavaSwim.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", addon)
+assert(loadfile("src/Modules/Disarm.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 module:OnEnable()
 module:HandleCommand()
@@ -128,6 +135,26 @@ for _, frame in ipairs(frames) do
     if frame.kind == "Slider" then sliders[#sliders + 1] = frame end
 end
 assert(panel:IsShown() and #sliders == 4)
+module:HandleCommand("disarm")
+assert(module.moduleWindows.tankhelper and module.moduleWindows.tankhelper:IsShown(),
+    "Disarm options must open the combined fallback UI")
+local tankPage, nextSection, disarmCheck = module.moduleWindows.tankhelper
+for _, frame in ipairs(frames) do
+    if frame.parent == tankPage and frame.text == ">" then nextSection = frame end
+    if frame.label == "Enable experimental Disarm timer" then disarmCheck = frame end
+end
+assert(nextSection and disarmCheck and not disarmCheck.shown)
+for _ = 1, 3 do nextSection.scripts.OnClick(nextSection) end
+assert(disarmCheck.shown, "the fallback Tank Helper page must expose its Disarm section")
+for _ = 1, 3 do
+    for _, frame in ipairs(frames) do
+        if frame.parent == tankPage and frame.text == "<" then frame.scripts.OnClick(frame) break end
+    end
+end
+for _, frame in ipairs(frames) do
+    if frame.text == "Manage spells..." then frame.scripts.OnClick(frame) end
+end
+module:HandleCommand("disarm")
 local checkboxes = {}
 for _, frame in ipairs(frames) do
     if frame.kind == "CheckButton" then checkboxes[frame.label] = frame end
@@ -155,7 +182,7 @@ sizeCheck.scripts.OnClick(sizeCheck)
 assert(not minimapShown and wowheadEnabled and not chatTabsEnabled and chatInputHidden and chatButtonsHidden and chatCustomSize and saves >= 6)
 for _, frame in ipairs(frames) do
     if frame.text == "Mob Spawn Timer: manage mobs" then frame.scripts.OnClick(frame) end
-    if frame.text == "Miss Alerts: manage spells" then frame.scripts.OnClick(frame) end
+    if frame.text == "Tank Helper: options" then frame.scripts.OnClick(frame) end
     if frame.text == "Extra Attack: position text" then frame.scripts.OnClick(frame) end
     if frame.text == "Miss Alerts: position text" then frame.scripts.OnClick(frame) end
 end

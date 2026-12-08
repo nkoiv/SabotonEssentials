@@ -2,6 +2,7 @@ local ADDON_NAME, addon = ...
 
 -- Shared namespace/registry so feature modules (see src/Modules/) stay in their own files.
 addon.modules = {}
+addon.moduleParents = { aoetaunt = "tankhelper", disarm = "tankhelper" }
 
 function addon.Print(message)
     DEFAULT_CHAT_FRAME:AddMessage("|cff66ccffSaboton Essentials|r: " .. message)
@@ -29,12 +30,17 @@ function addon.IsModuleActive(name)
 end
 
 function addon.IsModuleEnabled(name)
-    return disabledModules[name] ~= true
+    local parent = addon.moduleParents[name]
+    return disabledModules[name] ~= true and (not parent or disabledModules[parent] ~= true)
 end
 
 function addon.SetModuleEnabled(name, enabled)
     if name == "options" or not addon.modules[name] or type(enabled) ~= "boolean" then
         addon.Print("Unknown module or invalid module setting: " .. tostring(name))
+        return false
+    end
+    if addon.moduleParents[name] then
+        addon.Print(name .. " is part of Tank Helper; change its feature toggle in Tank Helper options.")
         return false
     end
     disabledModules[name] = not enabled or nil
@@ -135,7 +141,10 @@ local function printHelp()
     addon.Print("Commands: /saboton <module> <command>")
     addon.Print("  modules [<module> on|off|status]")
     for name in pairs(addon.modules) do
-        addon.Print("  " .. (name == "tankhelper" and "missalerts" or name))
+        if not addon.moduleParents[name] then
+            addon.Print("  " .. name)
+            if name == "tankhelper" then addon.Print("  missalerts (Tank Helper alias)") end
+        end
     end
 end
 
@@ -151,7 +160,9 @@ local function dispatch(message)
     if moduleName == "modules" then
         local name, action = rest:lower():match("^(%S+)%s+(%S+)%s*$")
         name = name == "missalerts" and "tankhelper" or name
-        if name and addon.modules[name] and name ~= "options" and action == "status" then
+        if name and addon.moduleParents[name] then
+            addon.Print(name .. " is part of Tank Helper; use /saboton options tankhelper for its feature toggle.")
+        elseif name and addon.modules[name] and name ~= "options" and action == "status" then
             addon.Print(name .. " module is " .. (addon.IsModuleEnabled(name) and "enabled" or "disabled")
                 .. " for the next reload; currently " .. (addon.IsModuleActive(name) and "active." or "inactive."))
         elseif name and (action == "on" or action == "off") then
@@ -171,7 +182,8 @@ local function dispatch(message)
     end
 
     if moduleName ~= "options" and not activeModules[moduleName] then
-        addon.Print(moduleName .. " module is inactive; enable it with /saboton modules " .. moduleName .. " on and reload.")
+        local parent = addon.moduleParents[moduleName] or moduleName
+        addon.Print(moduleName .. " module is inactive; enable it with /saboton modules " .. parent .. " on and reload.")
         return
     end
     module:HandleCommand(rest)
@@ -200,6 +212,15 @@ initFrame:SetScript("OnEvent", function(_, _, loadedAddonName)
         for name, value in pairs(data.disabledModules) do
             if type(name) == "string" and name ~= "options" and value == true then
                 disabledModules[name] = true
+            end
+        end
+        for name in pairs(addon.moduleParents) do
+            if disabledModules[name] then
+                local values = type(savedModules[name]) == "table" and savedModules[name] or {}
+                values.enabled = false
+                savedModules[name] = values
+                data.modules = savedModules
+                disabledModules[name] = nil
             end
         end
     end

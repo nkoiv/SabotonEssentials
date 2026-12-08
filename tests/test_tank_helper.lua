@@ -107,6 +107,8 @@ assert(has('+2.25s combat=0.25s: UNIT_SPELLCAST_SUCCEEDED 1="player" 2="cast-gui
 assert(has('+2.30s combat=0.30s: UNIT_COMBAT 1="target" 2="PARRY" 3="" 4=0 5=<secret>'))
 frame.scripts.OnEvent(frame, "COMBAT_TEXT_UPDATE", secret, "line\n|red")
 assert(has('COMBAT_TEXT_UPDATE 1=<secret> 2="line ||red"'))
+event("UI_ERROR_MESSAGE", 57, "Target has no weapons equipped")
+assert(has('UI_ERROR_MESSAGE 1=57 2="Target has no weapons equipped"'))
 module:HandleCommand("mark")
 assert(has("manual marker"))
 now = 110
@@ -340,4 +342,14 @@ module:HandleCommand("say")
 assert(option("sayEnabled").get() and has("Miss Alerts Say chat enabled."))
 module:HandleCommand("say")
 assert(not option("sayEnabled").get() and has("Miss Alerts Say chat disabled."))
+local forwarded = {}
+addon.modules = {
+    aoetaunt = { HandleCommand = function(_, value) forwarded.aoetaunt = value end },
+    disarm = { HandleCommand = function(_, value) forwarded.disarm = value end },
+    options = { HandleCommand = function(_, value) forwarded.options = value end },
+}
+module:HandleCommand("aoetaunt move")
+module:HandleCommand("disarm options")
+module:HandleCommand("settings")
+assert(forwarded.aoetaunt == "move" and forwarded.disarm == "options" and forwarded.options == "tankhelper")
 print("Tank helper diagnostic and alert tests passed")

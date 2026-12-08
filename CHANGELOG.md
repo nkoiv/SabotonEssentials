@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Add Blizzard-style radial countdown shading to AoE Taunt and Disarm icons, keeping the seconds visible above it.
+
+## [1.1.4-beta] - 2026-12-08
+
+- Group Miss Alerts, AoE Taunt and Disarm under one Tank Helper options page and module switch, retaining individual feature settings.
+- Add an experimental Disarm icon countdown with tentative failure detection and optional Say announcements.
+- Add an estimated, movable and resizable AoE taunt icon for Challenging Shout and Challenging Roar, with optional Say announcements.
+
+## [1.1.3-beta] - 2026-12-07
+
+- Add an instance-only consumables visibility filter that combines with the group setting.
+
 ## [1.1.2-beta] - 2026-12-06
 
 - Hide the consumables bar in battlegrounds by default, with a per-character option to show it.

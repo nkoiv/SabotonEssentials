@@ -468,6 +468,7 @@ local EVENTS = {
     "UNIT_SPELLCAST_SUCCEEDED",
     "UNIT_COMBAT",
     "COMBAT_TEXT_UPDATE",
+    "UI_ERROR_MESSAGE",
 }
 
 local function describe(value)
@@ -543,6 +544,8 @@ function TankHelper:OnEnable()
             if not secret(unit) and (unit == "player" or unit == "target") then logArgs(event, ...) end
         elseif event == "COMBAT_TEXT_UPDATE" then
             logArgs(event, ...)
+        elseif event == "UI_ERROR_MESSAGE" then
+            logArgs(event, ...)
         end
     end)
 end
@@ -550,7 +553,16 @@ end
 function TankHelper:HandleCommand(message)
     local command, rest = (message or ""):match("^%s*(%S*)%s*(.-)%s*$")
     command = command:lower()
-    if command == "move" then
+    if command == "aoetaunt" or command == "disarm" then
+        local feature = addon.modules and addon.modules[command]
+        if not feature or (addon.IsModuleActive and not addon.IsModuleActive(command)) then
+            addon.Print("Tank Helper: " .. command .. " is unavailable; reload with Tank Helper enabled.")
+        else
+            feature:HandleCommand(rest)
+        end
+    elseif command == "settings" then
+        addon.modules.options:HandleCommand("tankhelper")
+    elseif command == "move" then
         self.textAnchor = addon.TimerBars.ToggleTextAnchor(self.textAnchor, "Miss Alerts text start",
             function() return textOffsetX, textOffsetY end,
             function(x, y)
@@ -650,7 +662,7 @@ function TankHelper:HandleCommand(message)
             .. "; text: " .. (textEnabled and "on" or "off") .. "; offset: "
             .. textOffsetX .. ", " .. textOffsetY .. "; movement: " .. textArcDuration .. "s; fade: " .. textFadeDuration .. "s.")
     else
-        addon.Print("Miss Alerts: enable, sound, say, soundkey <key>, text, move, xoffset, yoffset, movement, fade, window, spells, add, remove, test, alertstatus. Probe: start, status, mark, stop.")
+        addon.Print("Tank Helper: settings, aoetaunt <command>, disarm <command>. Miss Alerts: enable, sound, say, soundkey <key>, text, move, xoffset, yoffset, movement, fade, window, spells, add, remove, test, alertstatus. Probe: start, status, mark, stop.")
     end
 end
 

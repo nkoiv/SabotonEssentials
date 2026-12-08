@@ -40,8 +40,45 @@ defaults, commands, limitations and the full release procedure.
       initializes; use `/saboton options modules` to re-enable them. Check the
       minimap timer menu with either timer module disabled.
 
+## AoE Taunt
+
+- [ ] Check the clockwise radial shading on both duration icons, with seconds
+      above the sweep and no duplicate Blizzard countdown text. Verify resizing,
+      new casts and expiry; previews and cancelled timers must have no sweep.
+- [ ] Check Tank Helper's single module switch and its Miss Alerts, AoE Taunt
+      and Disarm sections in native and paged fallback Options. Verify each
+      feature toggle is independent and old disabled timer modules migrate.
+- [ ] In combat, cast Challenging Shout and Challenging Roar on their respective
+      classes. Confirm the correct spell icon and a six-second countdown for each;
+      the warrior cast event has been observed, but the druid event is unverified.
+- [ ] Check the preview, size, normal unlocked drag and locked Alt-drag outside
+      combat. Verify position and options after reload and relog; the countdown
+      and preview should not restore.
+- [ ] Check each Say announcement independently, with both enabled and both
+      disabled. Expiry is an estimate, including when a cast misses or targets
+      are immune; disabling or reloading must not announce an expiry.
+- [ ] Check native and fallback options, restricted or missing cast data and the
+      behavior when the timer is disabled. Other casts must not start it.
+
+## Disarm
+
+- [ ] Confirm the Forever tooltip duration and compare the estimated countdown
+      with the visible debuff on a successful Disarm. Check the icon appears next
+      to the AoE Taunt default, and test preview, size, movement and persistence.
+- [ ] With `/saboton missalerts start`, record the cast and outcomes for misses,
+      dodges, parries, immunity, a target with no weapons, and successful casts.
+      Compare event ordering and timing with the 0.1-second heuristic; test alone
+      and with other attackers, noting false positives and missed failures.
+- [ ] Test target changes and other casts during and after the correlation
+      window; check the independent Say announcements and no announcements
+      on a suppressed or cancelled timer. Check native and fallback options.
+
 ## Consumables
 
+- [ ] With the bar locked, combine Raid only and Only in instances: verify it
+      appears only while both in a raid group and in an instance. Check party
+      and solo modes, entering and leaving instances, combat-deferred changes,
+      the unlocked drag handle, and persistence after reload and relog.
 - [ ] Enter and leave a battleground with the bar locked and unlocked; verify it
       is hidden by default, including its drag handle, and returns afterward.
       Disable the option and verify normal visibility in a battleground, then

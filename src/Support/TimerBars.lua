@@ -74,6 +74,52 @@ function TimerBars.Update(holder, name, duration, elapsed)
     holder.text:SetText(name .. " " .. string.format("%d:%02d", math.floor(remaining / 60), remaining % 60))
 end
 
+function TimerBars.CreateSpellIcon(size, x, y)
+    local icon = CreateFrame("Frame", nil, UIParent)
+    icon:SetPoint("CENTER", UIParent, "CENTER", x, y)
+    icon:SetFrameStrata("MEDIUM")
+    icon.texture = icon:CreateTexture(nil, "BACKGROUND")
+    icon.texture:SetAllPoints()
+    icon.cooldown = CreateFrame("Cooldown", nil, icon, "CooldownFrameTemplate")
+    icon.cooldown:SetAllPoints()
+    icon.cooldown:EnableMouse(false)
+    icon.cooldown:SetDrawSwipe(true)
+    icon.cooldown:SetSwipeColor(0, 0, 0, 0.7)
+    icon.cooldown:SetReverse(false)
+    icon.cooldown:SetDrawEdge(false)
+    icon.cooldown:SetDrawBling(false)
+    icon.cooldown:SetHideCountdownNumbers(true)
+    icon.cooldown:Hide()
+    local overlay = CreateFrame("Frame", nil, icon)
+    overlay:SetAllPoints()
+    overlay:SetFrameLevel(icon.cooldown:GetFrameLevel() + 1)
+    overlay:EnableMouse(false)
+    icon.text = overlay:CreateFontString(nil, "OVERLAY", "GameFontNormalHuge")
+    icon.text:SetPoint("CENTER")
+    TimerBars.SizeSpellIcon(icon, size)
+    icon:Hide()
+    return icon
+end
+
+function TimerBars.SetSpellIconDuration(icon, start, duration)
+    if not start then
+        icon.cooldown:Hide()
+        icon.cooldownStart, icon.cooldownDuration = nil, nil
+    else
+        if icon.cooldownStart ~= start or icon.cooldownDuration ~= duration then
+            icon.cooldown:SetCooldown(start, duration)
+            icon.cooldownStart, icon.cooldownDuration = start, duration
+        end
+        icon.cooldown:Show()
+    end
+end
+
+function TimerBars.SizeSpellIcon(icon, size)
+    icon:SetSize(size, size)
+    local font = icon.text:GetFont()
+    icon.text:SetFont(font, math.max(10, math.min(32, math.floor(size * 0.4))), "OUTLINE")
+end
+
 local movableHandles, modifierFrame = {}, nil
 
 function TimerBars.RefreshMovable(handle)

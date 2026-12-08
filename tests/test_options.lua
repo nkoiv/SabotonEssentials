@@ -1,5 +1,6 @@
 local function noop() end
-local addon = { modules = {}, SaveSettings = noop, Print = function(message) error(message) end }
+local addon = { modules = {}, moduleParents = { aoetaunt = "tankhelper", disarm = "tankhelper" },
+    SaveSettings = noop, Print = function(message) error(message) end }
 function addon.RegisterModule(key, module) addon.modules[key] = module end
 assert(loadfile("src/Support/Spells.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/TimerBars.lua"))("SabotonEssentials", addon)
@@ -8,7 +9,7 @@ assert(loadfile("src/Support/PartyCooldowns.lua"))("SabotonEssentials", addon)
 assert(loadfile("src/Support/CooldownSync.lua"))("SabotonEssentials", addon)
 C_Spell = { GetSpellName = function(id) return tostring(id) end }
 LOCALIZED_CLASS_NAMES_MALE = {}
-for _, name in ipairs({ "AutoGhetto", "ChatTabs", "Consumables", "ExtraAttack", "GatheringTimer", "LavaSwim", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
+for _, name in ipairs({ "AoETaunt", "AutoGhetto", "ChatTabs", "Consumables", "Disarm", "ExtraAttack", "GatheringTimer", "LavaSwim", "MobTimer", "PartyCooldownTracker", "TankTarget", "TankHelper", "SqueakyToy", "SpyEnhancement", "MinimapButton", "WowheadLink" }) do
     assert(loadfile("src/Modules/" .. name .. ".lua"))("SabotonEssentials", addon)
 end
 
@@ -92,14 +93,14 @@ function addon.SetModuleEnabled(key, value) disabledModules[key] = not value or 
 assert(loadfile("src/Options.lua"))("SabotonEssentials", addon)
 addon.modules.options:OnEnable()
 assert(writes == 0, "building the UI must not change any saved preferences")
-for _, name in ipairs({ "Extra Attack", "Miss Alerts" }) do
+for _, name in ipairs({ "Extra Attack", "Tank Helper" }) do
     local found = false
     for _, row in ipairs(categories[name].rows) do
         if row.data.buttonText == "Show / hide text anchor" then found = true end
     end
     assert(found, name .. " must provide text positioning in native options")
 end
-assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Consumables,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Miss Alerts,Tank Target",
+assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Consumables,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Tank Helper,Tank Target",
     "module categories must have a stable order")
 local consumablesOpened = false
 addon.modules.consumables.ToggleEditor = function() consumablesOpened = true end
@@ -162,7 +163,8 @@ SabotonInfoTextMixin.Init({ InfoText = { SetText = function(_, value) rendered.t
     { GetData = function() return { text = description } end })
 assert(rendered.text == description, "native description template must render the supplied text")
 for key, schema in pairs(schemas) do
-    local rows = schema.root and rootCategory.rows or categories[schema.name].rows
+    local rows = schema.root and rootCategory.rows or (key == "tankhelper" and categories["Tank Helper"].rows)
+        or (categories[schema.name] and categories[schema.name].rows) or {}
     for _, spec in ipairs(schema.options) do
         if spec.description then
             local descriptionRow
@@ -171,7 +173,9 @@ for key, schema in pairs(schemas) do
                     descriptionRow = index
                 end
             end
-            if spec.hidden then
+            if key == "aoetaunt" or key == "disarm" then
+                -- The combined Tank Helper page prefixes these feature keys.
+            elseif spec.hidden then
                 assert(not descriptionRow, "hidden options must not display descriptions")
             else
                 assert(descriptionRow and rows[descriptionRow - 1].data.setting.key
@@ -230,12 +234,13 @@ for _, row in ipairs(categories["Mob Spawn Timer"].rows) do
 end
 assert(foundMobAction, "mob management must be reachable in native settings")
 local foundSpellAction = false
-for _, row in ipairs(categories["Miss Alerts"].rows) do
+for _, row in ipairs(categories["Tank Helper"].rows) do
     if row.template == "button" and row.data.buttonText == "Manage spells..." then foundSpellAction = true end
 end
 assert(foundSpellAction, "spell management must be reachable in native settings")
 assert(not controls["SABOTONESSENTIALS_TANKHELPER_SPELLLIST"], "raw IDs must not be shown in settings")
 for key, schema in pairs(schemas) do
+    if key ~= "tankhelper" and key ~= "aoetaunt" and key ~= "disarm" then
     local section, seen, count = nil, {}, 0
     for _, row in ipairs(schema.root and {} or categories[schema.name].rows) do
         if row.template == "SettingsListSectionHeaderTemplate" then
@@ -254,12 +259,28 @@ for key, schema in pairs(schemas) do
     local visible = 0
     for _, spec in ipairs(schema.options) do if not spec.hidden then visible = visible + 1 end end
     if not schema.root then assert(count == visible, "each visible option must appear exactly once") end
+    end
 end
 local function control(module, key)
     return assert(controls["SABOTONESSENTIALS_" .. module:upper() .. "_" .. key:upper()])
 end
 assert(control("tankhelper", "fightWindow").data.sliderOptions.formatter(120) == "Unlimited")
 assert(control("tankhelper", "fightWindow").data.sliderOptions.formatter(119) == "119s")
+assert(not controls.SABOTONESSENTIALS_MODULES_AOETAUNT and not controls.SABOTONESSENTIALS_MODULES_DISARM)
+local sectionNames, actionNames = {}, {}
+for _, row in ipairs(categories["Tank Helper"].rows) do
+    if row.template == "SettingsListSectionHeaderTemplate" then sectionNames[row.data.name] = true end
+    if row.data.buttonText then actionNames[row.data.buttonText] = (actionNames[row.data.buttonText] or 0) + 1 end
+end
+assert(sectionNames["Miss Alerts"] and sectionNames["Miss Alerts appearance"] and sectionNames["AoE Taunt"]
+    and sectionNames["Disarm (experimental)"] and actionNames["Manage spells..."] == 1
+    and actionNames["Show / hide icon preview"] == 2, "one page contains every feature and action")
+assert(control("tankhelper", "aoetaunt_enabled"):IsEnabled() and control("tankhelper", "disarm_enabled"):IsEnabled())
+values.tankhelper.enabled = false
+assert(control("tankhelper", "aoetaunt_enabled"):IsEnabled() and control("tankhelper", "disarm_enabled"):IsEnabled(),
+    "disabling Miss Alerts must not disable the timer controls")
+assert(not control("tankhelper", "fightWindow"):IsEnabled())
+values.tankhelper.enabled = true
 assert(control("extraattack", "comboWindow").data.sliderOptions.formatter(1) == "1.0s")
 local function checkDependency(module, childKey, parentKey)
     local child = control(module, childKey)

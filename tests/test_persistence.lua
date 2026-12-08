@@ -5,6 +5,8 @@ function IsAltKeyDown() return alt end
 local methods = {}
 local function noop() end
 methods.SetWordWrap = noop
+for _, name in ipairs({ "SetDrawSwipe", "SetSwipeColor", "SetReverse", "SetDrawEdge",
+    "SetDrawBling", "SetHideCountdownNumbers", "SetCooldown" }) do methods[name] = noop end
 for _, name in ipairs({ "SetSize", "SetFrameStrata", "SetFrameLevel", "SetHighlightTexture", "SetNormalTexture", "SetTexture", "SetTexCoord", "RegisterForClicks", "RegisterForDrag", "SetMovable", "SetClampedToScreen", "EnableMouse", "SetAllPoints", "SetMinMaxValues", "SetValue", "SetStatusBarTexture", "SetOrientation", "SetColorTexture", "SetHeight", "SetWidth", "SetAlpha", "SetStatusBarColor", "SetText", "SetDrawLayer", "StartMoving", "StopMovingOrSizing", "SetJustifyH", "SetJustifyV", "SetHitRectInsets", "SetEnabled", "SetChecked" }) do
     methods[name] = noop
 end
@@ -104,7 +106,10 @@ local function session(saved, characterSaved)
 end
 
 local function slash(message) SlashCmdList.SABOTON(message) end
-local function control(module, key) return assert(controls["SABOTONESSENTIALS_" .. module .. "_" .. key]) end
+local function control(module, key)
+    if module == "AOETAUNT" or module == "DISARM" then key, module = module .. "_" .. key, "TANKHELPER" end
+    return assert(controls["SABOTONESSENTIALS_" .. module .. "_" .. key])
+end
 local function consumable(addon, key)
     for _, spec in ipairs(addon.modules.consumables:GetOptionsSchema().options) do
         if spec.key == key then return spec end
@@ -174,8 +179,48 @@ assert(ChatFrame1.size == 12 and ChatFrame1.writes == 0,
     "restoring disabled custom size must not change the client's chat font size")
 ChatFrame1 = nil
 
+local migrated = session({ version = 1, modules = {
+    aoetaunt = { enabled = true, size = 75, state = { position = { x = 70, y = 90 } } },
+    disarm = { enabled = true, size = 80, state = { position = { x = 150, y = 90 } } },
+}, disabledModules = { aoetaunt = true } })
+assert(not control("AOETAUNT", "ENABLED").get() and control("AOETAUNT", "SIZE").get() == 75
+    and migrated.modules.aoetaunt.icon.x == 70 and control("DISARM", "ENABLED").get(),
+    "an old disabled timer module migrates to its independent feature toggle without losing settings")
+migrated.SaveSettings()
+assert(not SabotonEssentialsDB.disabledModules.aoetaunt and not SabotonEssentialsDB.modules.aoetaunt.enabled)
+control("MODULES", "TANKHELPER").set(false)
+local groupedSaved = SabotonEssentialsDB
+migrated = session(groupedSaved)
+assert(not migrated.IsModuleActive("tankhelper") and not migrated.IsModuleActive("aoetaunt")
+    and not migrated.IsModuleActive("disarm") and not migrated.modules.aoetaunt.icon and not migrated.modules.disarm.icon,
+    "the Tank Helper switch must stop all three features after reload")
+migrated.SaveSettings()
+assert(SabotonEssentialsDB.modules.aoetaunt.size == 75 and SabotonEssentialsDB.modules.disarm.size == 80,
+    "settings for inactive child features must be retained")
+control("MODULES", "TANKHELPER").set(true)
+migrated = session(SabotonEssentialsDB)
+assert(migrated.IsModuleActive("tankhelper") and migrated.IsModuleActive("aoetaunt")
+    and migrated.IsModuleActive("disarm") and not control("AOETAUNT", "ENABLED").get()
+    and control("DISARM", "ENABLED").get(), "restoring Tank Helper preserves individual feature states")
+
 local addon = session({ version = 1, modules = { minimap = { showButton = false },
     partycooldowns = { enabled = false, sharing = false } } })
+control("TANKHELPER", "AOETAUNT_SIZE").set(90)
+control("TANKHELPER", "AOETAUNT_SAYUSED").set(true)
+control("TANKHELPER", "AOETAUNT_SAYEXPIRED").set(true)
+addon.modules.aoetaunt:LoadPersistentState({ position = { x = 25, y = -40 } })
+control("TANKHELPER", "DISARM_SIZE").set(88)
+control("TANKHELPER", "DISARM_SAYUSED").set(true)
+addon.modules.disarm:LoadPersistentState({ position = { x = 110, y = 55 } })
+addon.SaveSettings()
+addon = session(SabotonEssentialsDB)
+assert(control("TANKHELPER", "AOETAUNT_SIZE").get() == 90 and control("TANKHELPER", "AOETAUNT_SAYUSED").get()
+    and control("TANKHELPER", "AOETAUNT_SAYEXPIRED").get()
+    and addon.modules.aoetaunt.icon.x == 25 and addon.modules.aoetaunt.icon.y == -40
+    and not addon.modules.aoetaunt.icon.shown, "AoE taunt settings and position restore without a running timer")
+assert(control("TANKHELPER", "DISARM_SIZE").get() == 88 and control("TANKHELPER", "DISARM_SAYUSED").get()
+    and addon.modules.disarm.icon.x == 110 and addon.modules.disarm.icon.y == 55
+    and not addon.modules.disarm.icon.shown, "Disarm settings and position restore without a running timer")
 slash("lavaswim on")
 assert(SabotonEssentialsDB.modules.lavaswim.active == nil, "lava swim activation must not persist")
 control("LAVASWIM", "MARKER").set(1.1)
@@ -192,6 +237,8 @@ assert(control("PARTYCOOLDOWNS", "VISIBILITY").get() == "group",
     "older cooldown settings without a visibility mode must default to party or raid")
 assert(control("CONSUMABLES", "VISIBILITY").get() == "group" and not consumable(addon, "giants").get(),
     "consumables default to group visibility and no selected items")
+assert(control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always",
+    "older consumables settings default to all locations")
 assert(control("CONSUMABLES", "CONFIRMATION").get() == "flasks", "flasks need confirmation by default")
 assert(not control("CONSUMABLES", "HIDEUNAVAILABLE").get(), "unavailable items are shown by default")
 assert(control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(), "battleground hiding defaults on")
@@ -202,6 +249,7 @@ consumable(addon, "cunning").set(true)
 consumable(addon, "rumsey_black").set(true)
 addon.SaveSettings()
 control("CONSUMABLES", "VISIBILITY").set("raid")
+control("CONSUMABLES", "INSTANCEVISIBILITY").set("instances")
 control("CONSUMABLES", "CONFIRMATION").set("all")
 control("CONSUMABLES", "HIDEUNAVAILABLE").set(true)
 control("CONSUMABLES", "HIDEBATTLEGROUNDS").set(false)
@@ -215,6 +263,7 @@ assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants
     and consumable(addon, "firepower").get() and consumable(addon, "cunning").get()
     and consumable(addon, "rumsey_black").get()
     and control("CONSUMABLES", "VISIBILITY").get() == "raid"
+    and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "instances"
     and control("CONSUMABLES", "CONFIRMATION").get() == "all"
     and control("CONSUMABLES", "HIDEUNAVAILABLE").get()
     and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
@@ -226,6 +275,7 @@ assert(consumablesSaved.modules.consumables == nil,
 local otherCharacter = session(consumablesSaved)
 assert(control("CONSUMABLES", "ENABLED").get() and not consumable(otherCharacter, "giants").get()
     and control("CONSUMABLES", "VISIBILITY").get() == "group"
+    and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always"
     and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(),
     "another character must start with independent defaults")
 consumable(otherCharacter, "mongoose").set(true)
@@ -235,12 +285,14 @@ otherCharacter.SaveSettings()
 local otherSaved = SabotonEssentialsCharDB
 addon = session(SabotonEssentialsDB, consumablesCharacter)
 assert(consumable(addon, "giants").get() and not consumable(addon, "mongoose").get()
+    and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "instances"
     and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
     and control("CONSUMABLES", "MAINITEM").get() == "12404"
     and addon.modules.consumables:GetPersistentState().position.x == 70,
     "another character's changes must not affect the original character")
 addon = session(SabotonEssentialsDB, otherSaved)
 assert(consumable(addon, "mongoose").get() and not consumable(addon, "giants").get()
+    and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always"
     and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
     and control("CONSUMABLES", "MAINITEM").get() == "20748"
     and addon.modules.consumables:GetPersistentState().position.x == -50,

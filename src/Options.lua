@@ -345,9 +345,10 @@ local function createSchemaWindow(schema, moduleKey)
         divider:SetColorTexture(0.45, 0.45, 0.45, 0.8)
         y = y + 40
     end
-    local sections, sectionIndex = { "General", "Utility", "Defensive", "Offensive" }, 1
+    local sections, sectionIndex = schema.fallbackGroups or { "General", "Utility", "Defensive", "Offensive" }, 1
     local sectionStart = moduleSwitch and 125 or 85
-    local sectionY = { General = sectionStart, Utility = sectionStart, Defensive = sectionStart, Offensive = sectionStart }
+    local sectionY = {}
+    for _, section in ipairs(sections) do sectionY[section] = sectionStart end
     local sectionLabel, previous, nextButton
     if schema.fallbackSections then
         previous = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -480,17 +481,20 @@ local function createSchemaWindow(schema, moduleKey)
             if schema.fallbackSections then sectionY[section] = y end
         end
     end
-    if schema.fallbackSections then y = sectionY.General end
+    if schema.fallbackSections then y = sectionY[sections[1]] end
     local actions = {}
     for _, spec in ipairs(schemaActions(schema)) do
+        local section = schema.fallbackGroups and spec.section or sections[1]
+        if schema.fallbackGroups then y = assert(sectionY[section], "unknown fallback action section") end
         local action = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         action:SetSize(340, 24)
         action:SetPoint("TOPLEFT", 30, -y)
         action:SetText(spec.button)
         tooltip(action, spec.tooltip or spec.label)
         action:SetScript("OnClick", function() spec.run() panel:Refresh() end)
-        actions[#actions + 1] = action
+        actions[#actions + 1] = { control = action, section = section }
         y = y + 34
+        if schema.fallbackGroups then sectionY[section] = y end
     end
     if schema.fallbackSections then
         for _, endY in pairs(sectionY) do y = math.max(y, endY) end
@@ -508,6 +512,7 @@ local function createSchemaWindow(schema, moduleKey)
                 if entry.description then entry.description:SetShown(visible) end
             end
             local master = spec.allowWhenDisabled or not schema.enabledKey or spec.key == schema.enabledKey or specs[schema.enabledKey].get()
+            if spec.masterKey then master = master and specs[spec.masterKey].get() end
             control:SetEnabled((not moduleKey or activeModule(moduleKey))
                 and master and (not spec.dependsOn or specs[spec.dependsOn].get()))
             if spec.type == "checkbox" then control:SetChecked(spec.get())
@@ -529,7 +534,7 @@ local function createSchemaWindow(schema, moduleKey)
             sectionLabel:SetText(sections[sectionIndex] .. " (" .. sectionIndex .. "/" .. #sections .. ")")
             previous:SetEnabled(sectionIndex > 1)
             nextButton:SetEnabled(sectionIndex < #sections)
-            for _, action in ipairs(actions) do action:SetShown(sectionIndex == 1) end
+            for _, action in ipairs(actions) do action.control:SetShown(action.section == sections[sectionIndex]) end
         end
         self.refreshing = false
     end
@@ -641,8 +646,8 @@ local function createFallbackPanel()
         miss:SetSize(290, 24)
         local offset = (spyModule and 32 or 0) + (mobModule and 32 or 0)
         miss:SetPoint("BOTTOM", 0, 56 + offset)
-        miss:SetText("Miss Alerts: manage spells")
-        miss:SetScript("OnClick", function() tankModule:ToggleSpellEditor() end)
+        miss:SetText("Tank Helper: options")
+        miss:SetScript("OnClick", function() Options:HandleCommand("tankhelper") end)
     end
     if cooldownModule then
         local cooldowns = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
@@ -782,18 +787,52 @@ end
 optionBuilders.text = createTextInput
 
 local moduleNames = {
-    autoghetto = "AutoGhetto", chattabs = "Chat Tabs", consumables = "Consumables", extraattack = "Extra Attack",
+    aoetaunt = "AoE Taunt", autoghetto = "AutoGhetto", chattabs = "Chat Tabs", consumables = "Consumables", disarm = "Disarm (experimental)", extraattack = "Extra Attack",
     gather = "Gathering Timer", lavaswim = "Lava Swim", minimap = "Minimap Button",
     mobprobe = "Mob Death Probe", mobtimer = "Mob Spawn Timer",
     partycooldowns = "Party Cooldowns (beta)", spyenhancement = "Spy Enhancement",
-    squeak = "Squeaky Toy", tankhelper = "Miss Alerts", tanktarget = "Tank Target",
+    squeak = "Squeaky Toy", tankhelper = "Tank Helper", tanktarget = "Tank Target",
     wowhead = "Wowhead Creature Link",
 }
+
+local function tankHelperSchema()
+    local result = { name = "Tank Helper", options = {}, actions = {}, fallbackSections = true,
+        fallbackGroups = { "Miss Alerts", "Miss Alerts appearance", "AoE Taunt", "Disarm (experimental)" } }
+    local function append(moduleKey, section)
+        local module = activeModule(moduleKey)
+        if not module or not module.GetOptionsSchema then return end
+        local schema = module:GetOptionsSchema()
+        local prefix = moduleKey == "tankhelper" and "" or moduleKey .. "_"
+        for _, spec in ipairs(schema.options or {}) do
+            local copy = {}
+            for key, value in pairs(spec) do copy[key] = value end
+            copy.key = prefix .. spec.key
+            if spec.dependsOn then copy.dependsOn = prefix .. spec.dependsOn end
+            copy.section = section or (spec.section == "Alerts" and "Miss Alerts appearance" or "Miss Alerts")
+            if moduleKey == "tankhelper" and schema.enabledKey and spec.key ~= schema.enabledKey
+                and not spec.allowWhenDisabled then copy.masterKey = schema.enabledKey end
+            if prefix ~= "" and spec.key == "enabled" and schema.description then
+                copy.description = schema.description
+            end
+            result.options[#result.options + 1] = copy
+        end
+        for _, action in ipairs(schemaActions(schema)) do
+            local copy = {}
+            for key, value in pairs(action) do copy[key] = value end
+            copy.section = section or (action.section == "Alerts" and "Miss Alerts appearance" or "Miss Alerts")
+            result.actions[#result.actions + 1] = copy
+        end
+    end
+    append("tankhelper")
+    append("aoetaunt", "AoE Taunt")
+    append("disarm", "Disarm (experimental)")
+    return result
+end
 
 local function moduleSwitchSchema()
     local keys, options = {}, {}
     for key in pairs(addon.modules) do
-        if key ~= "options" then keys[#keys + 1] = key end
+        if key ~= "options" and not (addon.moduleParents and addon.moduleParents[key]) then keys[#keys + 1] = key end
     end
     table.sort(keys)
     for _, key in ipairs(keys) do
@@ -860,6 +899,7 @@ local function buildModulePanel(rootCategory, moduleKey, schema)
                     if schema.enabledKey and spec.key ~= schema.enabledKey and not spec.allowWhenDisabled then
                         requireOption(schema.enabledKey)
                     end
+                    if spec.masterKey then requireOption(spec.masterKey) end
                     if spec.dependsOn then requireOption(spec.dependsOn) end
                 end
                 if spec.description then
@@ -900,7 +940,7 @@ function Options:OnEnable()
     -- Modules opt in by implementing GetOptionsSchema(); Options never reaches into module internals.
     local keys = {}
     for moduleKey, module in pairs(addon.modules) do
-        if module.GetOptionsSchema and (activeModule(moduleKey)
+        if not (addon.moduleParents and addon.moduleParents[moduleKey]) and module.GetOptionsSchema and (activeModule(moduleKey)
             or (addon.SetModuleEnabled and moduleKey ~= "minimap" and moduleKey ~= "wowhead")) then
             keys[#keys + 1] = moduleKey
         end
@@ -908,7 +948,7 @@ function Options:OnEnable()
     table.sort(keys)
     for _, moduleKey in ipairs(keys) do
         local module = addon.modules[moduleKey]
-        local schema = activeModule(moduleKey) and module:GetOptionsSchema()
+        local schema = activeModule(moduleKey) and (moduleKey == "tankhelper" and tankHelperSchema() or module:GetOptionsSchema())
             or { name = moduleNames[moduleKey] or moduleKey, options = {} }
         buildModulePanel(rootCategory, moduleKey, schema)
     end
@@ -918,6 +958,7 @@ function Options:OnEnable()
 end
 
 function Options:HandleCommand(message)
+    if message == "aoetaunt" or message == "disarm" or message == "missalerts" then message = "tankhelper" end
     if message == "modules" and addon.SetModuleEnabled then
         local category = self.moduleCategories and self.moduleCategories.modules
         if category then Settings.OpenToCategory(category:GetID()) return end
@@ -939,7 +980,7 @@ function Options:HandleCommand(message)
         self:ToggleSpyDashboard()
         return
     end
-    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs"
+    if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs" or message == "tankhelper"
         or message == "consumables" then
         local module = activeModule(message)
         if not addon.modules[message] then
@@ -949,7 +990,7 @@ function Options:HandleCommand(message)
         local category = self.moduleCategories and self.moduleCategories[message]
         if category then Settings.OpenToCategory(category:GetID()) return end
         self.moduleWindows = self.moduleWindows or {}
-        local schema = module and module:GetOptionsSchema()
+        local schema = module and (message == "tankhelper" and tankHelperSchema() or module:GetOptionsSchema())
             or { name = moduleNames[message] or message, options = {} }
         local window = self.moduleWindows[message] or createSchemaWindow(schema, message)
         self.moduleWindows[message] = window
