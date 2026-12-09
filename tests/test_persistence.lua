@@ -121,6 +121,46 @@ local function said(fragment)
     return false
 end
 
+local travelForm, travelMusic, travelSounds, travelRace = nil, 0, 0, "NightElf"
+function GetShapeshiftFormID() return travelForm end
+function IsMounted() return false end
+function UnitRace() return travelRace, travelRace end
+function PlayMusic() travelMusic = travelMusic + 1 return true end
+function StopMusic() end
+function PlaySoundFile() travelSounds = travelSounds + 1 return true end
+session()
+control("TRAVELENHANCEMENTS", "MUSIC").set("chocobo")
+control("TRAVELENHANCEMENTS", "TRAVELMUSIC").set(true)
+control("TRAVELENHANCEMENTS", "MOUNTMUSIC").set(true)
+control("TRAVELENHANCEMENTS", "SHIFTSOUND").set("wark")
+local travelSaved = SabotonEssentialsDB
+assert(travelSaved.modules.travelenhancements.music == "chocobo"
+    and travelSaved.modules.travelenhancements.travelMusic and travelSaved.modules.travelenhancements.mountMusic
+    and travelSaved.modules.travelenhancements.shiftSound == "wark")
+travelForm = 3
+session(travelSaved)
+assert(control("TRAVELENHANCEMENTS", "MUSIC").get() == "chocobo"
+    and control("TRAVELENHANCEMENTS", "TRAVELMUSIC").get()
+    and control("TRAVELENHANCEMENTS", "MOUNTMUSIC").get()
+    and control("TRAVELENHANCEMENTS", "SHIFTSOUND").get() == "wark"
+    and travelMusic == 1 and travelSounds == 0,
+    "TOC loading and restore should start saved music without a synthetic shift sound")
+travelForm = nil
+travelRace = "Skyborne"
+session()
+fire("UPDATE_SHAPESHIFT_FORM")
+travelForm = 3
+fire("UPDATE_SHAPESHIFT_FORM")
+assert(travelSounds == 1, "Skyborne default shifting sound plays on entry")
+control("TRAVELENHANCEMENTS", "SHIFTSOUND").set("off")
+travelSaved = SabotonEssentialsDB
+travelForm = nil
+session(travelSaved)
+travelForm = 3
+fire("UPDATE_SHAPESHIFT_FORM")
+assert(travelSounds == 1, "saved off overrides the Skyborne default after reload")
+travelForm, travelRace = nil, "NightElf"
+
 NUM_CHAT_WINDOWS = 1
 ChatFrame1EditBox = {
     SetAlpha = function() error("disabled chat tabs touched edit box alpha") end,
@@ -247,6 +287,9 @@ consumable(addon, "giants").set(true)
 consumable(addon, "firepower").set(true)
 consumable(addon, "cunning").set(true)
 consumable(addon, "rumsey_black").set(true)
+consumable(addon, "poison_instant_1").set(true)
+consumable(addon, "poison_group_instant").set(true)
+consumable(addon, "showPoisonRanks").set(true)
 addon.SaveSettings()
 control("CONSUMABLES", "VISIBILITY").set("raid")
 control("CONSUMABLES", "INSTANCEVISIBILITY").set("instances")
@@ -254,7 +297,8 @@ control("CONSUMABLES", "CONFIRMATION").set("all")
 control("CONSUMABLES", "HIDEUNAVAILABLE").set(true)
 control("CONSUMABLES", "HIDEBATTLEGROUNDS").set(false)
 control("CONSUMABLES", "MAINITEM").set("12404")
-addon.modules.consumables:LoadPersistentState({ position = { x = 70, y = -30 } })
+addon.modules.consumables:LoadPersistentState({ position = { x = 70, y = -30 }, poisonPosition = { x = 35, y = -60 },
+    poisonRanks = { poison_group_instant = 6949 } })
 addon.SaveSettings()
 local consumablesSaved = SabotonEssentialsDB
 local consumablesCharacter = SabotonEssentialsCharDB
@@ -262,22 +306,35 @@ addon = session(consumablesSaved, consumablesCharacter)
 assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants").get()
     and consumable(addon, "firepower").get() and consumable(addon, "cunning").get()
     and consumable(addon, "rumsey_black").get()
+    and consumable(addon, "poison_instant_1").get()
+    and consumable(addon, "poison_group_instant").get() and consumable(addon, "showPoisonRanks").get()
     and control("CONSUMABLES", "VISIBILITY").get() == "raid"
     and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "instances"
     and control("CONSUMABLES", "CONFIRMATION").get() == "all"
     and control("CONSUMABLES", "HIDEUNAVAILABLE").get()
     and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
     and control("CONSUMABLES", "MAINITEM").get() == "12404"
-    and addon.modules.consumables:GetPersistentState().position.x == 70,
+    and addon.modules.consumables:GetPersistentState().position.x == 70
+    and addon.modules.consumables:GetPersistentState().poisonPosition.x == 35
+    and addon.modules.consumables:GetPersistentState().poisonRanks.poison_group_instant == 6949,
     "consumables settings and position must survive restoration")
 assert(consumablesSaved.modules.consumables == nil,
     "new consumables settings must not be written to the account-wide database")
 local otherCharacter = session(consumablesSaved)
 assert(control("CONSUMABLES", "ENABLED").get() and not consumable(otherCharacter, "giants").get()
+    and not consumable(otherCharacter, "poison_instant_1").get()
+    and not consumable(otherCharacter, "poison_group_instant").get()
+    and not consumable(otherCharacter, "showPoisonRanks").get()
     and control("CONSUMABLES", "VISIBILITY").get() == "group"
     and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always"
     and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(),
     "another character must start with independent defaults")
+control("CONSUMABLES", "POISONENABLED").set(true)
+otherCharacter.SaveSettings()
+otherCharacter = session(SabotonEssentialsDB, SabotonEssentialsCharDB)
+assert(control("CONSUMABLES", "POISONENABLED").get() and not consumable(otherCharacter, "poison_instant_1").get(),
+    "the separate poisons bar enable setting must survive restoration without selecting a poison")
+control("CONSUMABLES", "POISONENABLED").set(false)
 consumable(otherCharacter, "mongoose").set(true)
 control("CONSUMABLES", "MAINITEM").set("20748")
 otherCharacter.modules.consumables:LoadPersistentState({ position = { x = -50, y = 60 } })

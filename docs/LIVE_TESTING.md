@@ -40,6 +40,19 @@ defaults, commands, limitations and the full release procedure.
       initializes; use `/saboton options modules` to re-enable them. Check the
       minimap timer menu with either timer module disabled.
 
+## Travel Enhancements
+
+- [ ] Check both music checkboxes default to off and the shifting sound defaults
+      to Wark for Skyborne and off for other races. Check explicit Off survives
+      reload and the default follows the character's race. Enable each independently;
+      shift into and out of Travel Form, switch between other
+      forms, mount and dismount. The wark should play once on entry to Travel
+      Form, and the theme should loop while either enabled condition applies.
+      Change settings while shifted or mounted and check reload and relog.
+- [ ] Verify native and fallback options, the music volume setting, zoning while
+      shifted, and interactions with other addons that use PlayMusic. Check a
+      non-druid and note any client restrictions or missing playback.
+
 ## AoE Taunt
 
 - [ ] Check the clockwise radial shading on both duration icons, with seconds
@@ -75,6 +88,26 @@ defaults, commands, limitations and the full release procedure.
 
 ## Consumables
 
+- [ ] On a rogue and another class, check the separate poisons bar defaults,
+      the independent enable/lock controls, manager search and bag filters,
+      item counts, dragging and per-character persistence. Check it still works
+      with the consumables bar disabled, while solo, and in a battleground.
+- [ ] Select an automatic family before opening Poisons: its item action should
+      be unavailable and its count unknown. Open the profession and verify the
+      highest learned rank, even if lower ranks are in bags. Train a higher rank,
+      refresh the profession, and check the new rank, combat-deferred changes,
+      reload and relog. Check unavailable/secret recipe data, another profession,
+      and that the saved choice cannot leak between characters. Confirm that
+      Show all ranks reveals independent manual selections and hiding the rows
+      leaves previously selected ranks on the bar.
+- [ ] Verify each available poison item and rank in Forever. Click to apply to
+      each hand, including in combat and with ActionButtonUseKeyDown on/off.
+      Shift-click must never apply an item: open the quantity dialog, open the
+      Poisons profession, and craft multiple units with one Craft click.
+      Check missing/unknown recipes, missing reagents, an invalid quantity,
+      another profession open, an interrupted or active batch, combat, and
+      clients where the crafting APIs are unavailable. Record whether Forever
+      exposes poison recipes through the trade-skill APIs and honors the batch.
 - [ ] With the bar locked, combine Raid only and Only in instances: verify it
       appears only while both in a raid group and in an instance. Check party
       and solo modes, entering and leaving instances, combat-deferred changes,

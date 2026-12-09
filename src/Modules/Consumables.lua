@@ -6,6 +6,57 @@ local instanceVisibility = "always"
 local position, frame, events, ticker, positionPending
 local buttons, selected, reported = {}, {}, {}
 local pendingLayout = false
+local poisonEnabled, poisonLocked = false, true
+if type(UnitClass) == "function" then
+    local ok, _, class = pcall(UnitClass, "player")
+    poisonEnabled = ok and not (issecretvalue and issecretvalue(class)) and class == "ROGUE"
+end
+local poisonDefault = poisonEnabled
+local poisonPosition, poisonPositionPending, poisonFrame
+local poisonButtons = {}
+local showPoisonRanks, poisonRanks = false, {}
+
+local poisons = {
+    { key = "poison_instant_1", label = "Instant Poison", item = 6947, recipe = 8681 },
+    { key = "poison_instant_2", label = "Instant Poison II", item = 6949, recipe = 8687 },
+    { key = "poison_instant_3", label = "Instant Poison III", item = 6950, recipe = 8691 },
+    { key = "poison_instant_4", label = "Instant Poison IV", item = 8926, recipe = 11341 },
+    { key = "poison_instant_5", label = "Instant Poison V", item = 8927, recipe = 11342 },
+    { key = "poison_instant_6", label = "Instant Poison VI", item = 8928, recipe = 11343 },
+    { key = "poison_deadly_1", label = "Deadly Poison", item = 2892, recipe = 2835 },
+    { key = "poison_deadly_2", label = "Deadly Poison II", item = 2893, recipe = 2837 },
+    { key = "poison_deadly_3", label = "Deadly Poison III", item = 8984, recipe = 11357 },
+    { key = "poison_deadly_4", label = "Deadly Poison IV", item = 8985, recipe = 11358 },
+    { key = "poison_deadly_5", label = "Deadly Poison V", item = 20844, recipe = 25347 },
+    { key = "poison_crippling_1", label = "Crippling Poison", item = 3775, recipe = 3420 },
+    { key = "poison_crippling_2", label = "Crippling Poison II", item = 3776, recipe = 3421 },
+    { key = "poison_mind_1", label = "Mind-numbing Poison", item = 5237, recipe = 5763 },
+    { key = "poison_mind_2", label = "Mind-numbing Poison II", item = 6951, recipe = 8694 },
+    { key = "poison_mind_3", label = "Mind-numbing Poison III", item = 9186, recipe = 11400 },
+    { key = "poison_wound_1", label = "Wound Poison", item = 10918, recipe = 13220 },
+    { key = "poison_wound_2", label = "Wound Poison II", item = 10920, recipe = 13228 },
+    { key = "poison_wound_3", label = "Wound Poison III", item = 10921, recipe = 13229 },
+    { key = "poison_wound_4", label = "Wound Poison IV", item = 10922, recipe = 13230 },
+}
+
+local poisonGroups = {
+    { key = "poison_group_instant", label = "Instant Poison", prefix = "poison_instant_" },
+    { key = "poison_group_deadly", label = "Deadly Poison", prefix = "poison_deadly_" },
+    { key = "poison_group_crippling", label = "Crippling Poison", prefix = "poison_crippling_" },
+    { key = "poison_group_mind", label = "Mind-numbing Poison", prefix = "poison_mind_" },
+    { key = "poison_group_wound", label = "Wound Poison", prefix = "poison_wound_" },
+}
+local poisonEntries = {}
+for _, group in ipairs(poisonGroups) do
+    group.ranks = {}
+    poisonEntries[#poisonEntries + 1] = group
+    for _, rank in ipairs(poisons) do
+        if rank.key:sub(1, #group.prefix) == group.prefix then
+            group.ranks[#group.ranks + 1] = rank
+            poisonEntries[#poisonEntries + 1] = rank
+        end
+    end
+end
 
 local items = {
     { key = "giants", label = "Elixir of Greater Strength", item = 9206, aura = 11405, section = "Offensive" },
@@ -172,7 +223,12 @@ local function read(fn, label, ...)
 end
 
 local function itemID(entry)
+    if entry.ranks then return poisonRanks[entry.key] end
     return entry.item or tonumber(weaponItems[entry.hand])
+end
+
+local function displayItemID(entry)
+    return itemID(entry) or (entry.ranks and entry.ranks[1].item)
 end
 
 local function itemCount(id)
@@ -341,11 +397,56 @@ local function render(now)
     end
 end
 
-local layout
+local layout, layoutPoisons
+local function scanPoisonRanks()
+    local api = C_TradeSkillUI
+    if not api or type(api.IsTradeSkillReady) ~= "function" or type(api.GetAllRecipeIDs) ~= "function"
+        or type(api.GetRecipeInfo) ~= "function" then return end
+    local ready, readyReadable = read(api.IsTradeSkillReady, "trade skill status")
+    if not readyReadable or ready ~= true then return end
+    local ids, readable = read(api.GetAllRecipeIDs, "recipe list")
+    if not readable or type(ids) ~= "table" then return end
+    local found, best = {}, {}
+    for _, id in ipairs(ids) do
+        if not secret(id) and type(id) == "number" then
+            for _, group in ipairs(poisonGroups) do
+                for index, rank in ipairs(group.ranks) do
+                    if id == rank.recipe then
+                        local info, infoReadable = read(api.GetRecipeInfo, "recipe information", id)
+                        if not infoReadable or type(info) ~= "table" or secret(info.learned)
+                            or type(info.learned) ~= "boolean" then
+                            notify("poison recipe learning status unavailable")
+                            return
+                        end
+                        found[group.key] = true
+                        if info.learned and (not best[group.key] or index > best[group.key]) then
+                            best[group.key] = index
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local changed = false
+    for _, group in ipairs(poisonGroups) do
+        if found[group.key] then
+            local rank = best[group.key] and group.ranks[best[group.key]].item or nil
+            if poisonRanks[group.key] ~= rank then
+                poisonRanks[group.key] = rank
+                changed = true
+            end
+        end
+    end
+    if changed then
+        layoutPoisons()
+        if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
+        addon.SaveSettings()
+    end
+end
+
 local function update()
-    if not enabled then return end
     local now = GetTime()
-    if hideUnavailable and not combat() then
+    if enabled and hideUnavailable and not combat() then
         for _, entry in ipairs(items) do
             local button = buttons[entry.key]
             if shouldDisplay(entry, now) ~= (button and button.active == true or false) then
@@ -355,6 +456,212 @@ local function update()
         end
     end
     render(now)
+    if poisonEnabled then
+        for _, button in pairs(poisonButtons) do
+            if button.active then
+                local count, readable
+                if button.itemID then count, readable = itemCount(button.itemID) end
+                button.count:SetText(readable and tostring(count) or "?")
+                button.icon:SetDesaturated(readable and count == 0)
+                local iconItem = button.itemID or (button.entry.ranks and button.entry.ranks[1].item)
+                button.icon:SetTexture(read(C_Item and C_Item.GetItemIconByID, "item icon", iconItem) or 134400)
+            end
+        end
+    end
+end
+
+local function craftPoison(entry, expectedItem, quantity)
+    if combat() then addon.Print("Consumables: crafting is unavailable in combat.") return end
+    if not expectedItem then
+        addon.Print("Consumables: open your Poisons profession to identify the highest learned rank.")
+        return
+    end
+    if itemID(entry) ~= expectedItem then
+        addon.Print("Consumables: the selected poison rank changed; reopen the craft dialog.")
+        return
+    end
+    local api = C_TradeSkillUI
+    if not api or type(api.GetAllRecipeIDs) ~= "function" or type(api.GetRecipeItemLink) ~= "function"
+        or type(api.GetRecipeInfo) ~= "function" or type(api.CraftRecipe) ~= "function"
+        or type(api.IsTradeSkillReady) ~= "function" or type(api.GetCraftableCount) ~= "function" then
+        addon.Print("Consumables: poison crafting APIs are unavailable.")
+        return
+    end
+    if type(quantity) ~= "number" or quantity ~= math.floor(quantity) or quantity < 1 or quantity > 10000 then
+        addon.Print("Consumables: enter a whole number between 1 and 10000.")
+        return
+    end
+    local ready, readyReadable = read(api.IsTradeSkillReady, "trade skill status")
+    if not readyReadable or ready ~= true then
+        addon.Print("Consumables: open your Poisons crafting window first.")
+        return
+    end
+    local ids, readable = read(api.GetAllRecipeIDs, "recipe list")
+    if not readable or type(ids) ~= "table" then
+        addon.Print("Consumables: poison recipes are unavailable.")
+        return
+    end
+    for _, id in ipairs(ids) do
+        if not secret(id) and type(id) == "number" then
+            local link, linkReadable = read(api.GetRecipeItemLink, "recipe output", id)
+            if linkReadable and type(link) == "string" and tonumber(link:match("item:(%d+)")) == expectedItem then
+                local info, infoReadable = read(api.GetRecipeInfo, "recipe information", id)
+                if not infoReadable or type(info) ~= "table" or secret(info.learned) or info.learned ~= true then
+                    addon.Print("Consumables: that poison recipe is not learned or unavailable.")
+                    return
+                end
+                if secret(info.disabled) or info.disabled == true then
+                    addon.Print("Consumables: that poison recipe is disabled or unavailable.")
+                    return
+                end
+                local available, countReadable = read(api.GetCraftableCount, "craftable count", id)
+                if not countReadable or type(available) ~= "number" or available ~= available
+                    or available < 0 or available == math.huge then
+                    addon.Print("Consumables: craftable quantity is unavailable.")
+                    return
+                end
+                if quantity > available then
+                    addon.Print("Consumables: not enough reagents; currently craftable: " .. available .. ".")
+                    return
+                end
+                local ok = pcall(api.CraftRecipe, id, quantity)
+                if not ok then addon.Print("Consumables: poison crafting failed.") return end
+                return true
+            end
+        end
+    end
+    addon.Print("Consumables: recipe not found; open your Poisons crafting window and learn the recipe.")
+end
+
+local function showCraftPoison(entry)
+    if not Module.poisonCraft then
+        local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
+        panel:SetSize(300, 150)
+        panel:SetPoint("CENTER")
+        panel:SetFrameStrata("DIALOG")
+        panel:SetClampedToScreen(true)
+        panel:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24,
+            insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+        panel:EnableMouse(true)
+        panel.title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        panel.title:SetPoint("TOP", 0, -22)
+        local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        hint:SetPoint("TOP", 0, -45)
+        hint:SetText("Open Poisons crafting first; enter quantity:")
+        panel.quantity = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
+        panel.quantity:SetSize(100, 24)
+        panel.quantity:SetPoint("TOP", 0, -68)
+        panel.quantity:SetAutoFocus(false)
+        panel.quantity:SetNumeric(true)
+        local craft = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        craft:SetSize(100, 24)
+        craft:SetPoint("BOTTOMLEFT", 35, 18)
+        craft:SetText("Craft")
+        craft:SetScript("OnClick", function()
+            if craftPoison(panel.entry, panel.itemID, tonumber(panel.quantity:GetText())) then panel:Hide() end
+        end)
+        local cancel = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        cancel:SetSize(100, 24)
+        cancel:SetPoint("BOTTOMRIGHT", -35, 18)
+        cancel:SetText("Cancel")
+        cancel:SetScript("OnClick", function() panel:Hide() end)
+        panel.quantity:SetScript("OnEscapePressed", function() panel:Hide() end)
+        Module.poisonCraft = panel
+    end
+    local panel = Module.poisonCraft
+    panel.entry = entry
+    panel.itemID = itemID(entry)
+    local label = entry.label
+    if entry.ranks then
+        for _, rank in ipairs(entry.ranks) do if rank.item == panel.itemID then label = rank.label end end
+    end
+    panel.title:SetText("Craft " .. label)
+    panel.quantity:SetText("1")
+    panel:Show()
+end
+
+local function makePoisonButton(entry)
+    local button = CreateFrame("Button", nil, poisonFrame, "SecureActionButtonTemplate")
+    button.entry = entry
+    button:SetSize(38, 38)
+    button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
+    button:SetAttribute("useOnKeyDown", false)
+    button:SetAttribute("shift-type1", "")
+    button.icon = button:CreateTexture(nil, "ARTWORK")
+    button.icon:SetAllPoints()
+    button.icon:SetTexture(read(C_Item and C_Item.GetItemIconByID, "item icon", displayItemID(entry)) or 134400)
+    button.count = button:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    button.count:SetPoint("BOTTOMRIGHT", -1, 1)
+    button:HookScript("OnClick", function(_, mouseButton, down)
+        if mouseButton == "LeftButton" and not down and IsShiftKeyDown and IsShiftKeyDown() then
+            showCraftPoison(entry)
+        end
+    end)
+    button:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink("item:" .. (self.itemID or displayItemID(entry)))
+        if entry.ranks then
+            GameTooltip:AddLine(self.itemID and "Highest learned rank (last checked in the Poisons window)."
+                or "Rank unavailable: learn a recipe and open the Poisons profession window.", 1, 0.82, 0, true)
+        end
+        GameTooltip:AddLine("Click, then select a weapon to apply. Shift-click to choose a craft quantity.", 1, 1, 1, true)
+        GameTooltip:AddLine("Open the Poisons crafting window before crafting. This bar shows bag counts, not weapon poison status.", 1, 0.82, 0, true)
+        GameTooltip:Show()
+    end)
+    button:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+    poisonButtons[entry.key] = button
+    return button
+end
+
+layoutPoisons = function()
+    if combat() then pendingLayout = true return end
+    local total = 0
+    for _, entry in ipairs(poisonEntries) do
+        if poisonEnabled and selected[entry.key] then total = total + 1 end
+    end
+    if not poisonFrame and poisonEnabled and (total > 0 or not poisonLocked) then
+        poisonFrame = CreateFrame("Frame", "SabotonPoisonsFrame", UIParent)
+        Module.poisonFrame = poisonFrame
+        poisonFrame:SetPoint("CENTER", UIParent, "CENTER", poisonPosition and poisonPosition.x or 0, poisonPosition and poisonPosition.y or -220)
+        local handle = CreateFrame("Frame", nil, poisonFrame)
+        handle:SetHeight(16)
+        handle:SetPoint("BOTTOMLEFT", poisonFrame, "TOPLEFT")
+        handle:SetPoint("BOTTOMRIGHT", poisonFrame, "TOPRIGHT")
+        local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        text:SetPoint("CENTER")
+        text:SetText("Poisons (drag)")
+        poisonFrame.handle = handle
+        addon.TimerBars.MakeMovable(poisonFrame, function() return poisonLocked end,
+            function(x, y) poisonPosition = { x = x, y = y } end, handle)
+    end
+    if not poisonFrame then return end
+    if poisonPositionPending and poisonPosition then
+        poisonFrame:ClearAllPoints()
+        poisonFrame:SetPoint("CENTER", UIParent, "CENTER", poisonPosition.x, poisonPosition.y)
+        poisonPositionPending = false
+    end
+    local index = 0
+    for _, entry in ipairs(poisonEntries) do
+        local button = poisonButtons[entry.key]
+        if poisonEnabled and selected[entry.key] then
+            button = button or makePoisonButton(entry)
+            button.itemID = itemID(entry)
+            button:SetAttribute("item", button.itemID and ("item:" .. button.itemID) or nil)
+            button:SetAttribute("type1", button.itemID and "item" or "")
+            button.active = true
+            button:ClearAllPoints()
+            button:SetPoint("TOPLEFT", poisonFrame, "TOPLEFT", (index % 12) * 42, -math.floor(index / 12) * 42)
+            button:Show()
+            index = index + 1
+        elseif button then button.active = false button:Hide() end
+    end
+    poisonFrame:SetSize(math.max(1, math.min(12, total)) * 42, math.max(1, math.ceil(total / 12)) * 42)
+    addon.TimerBars.RefreshMovable(poisonFrame.handle)
+    poisonFrame.handle:SetShown(not poisonLocked)
+    poisonFrame:SetShown(poisonEnabled and (total > 0 or not poisonLocked))
+    update()
 end
 
 local function makeButton(entry)
@@ -496,30 +803,52 @@ layout = function()
 end
 
 local function refreshRuntime()
-    if enabled and not ticker then
+    if (enabled or poisonEnabled) and not ticker then
         ticker = C_Timer.NewTicker(1, update)
-    elseif not enabled and ticker then
+    elseif not enabled and not poisonEnabled and ticker then
         ticker:Cancel()
         ticker = nil
     end
     layout()
+    layoutPoisons()
 end
 
 function Module:OnEnable()
     events = CreateFrame("Frame")
     for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
-        "PLAYER_REGEN_DISABLED", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED" }) do
+        "PLAYER_REGEN_DISABLED", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
+        "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED" }) do
         if not pcall(events.RegisterEvent, events, event) then notify("could not register " .. event) end
     end
     events:SetScript("OnEvent", function(_, event, unit)
-        if event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
+        if event == "NEW_RECIPE_LEARNED" then
+            if not secret(unit) and type(unit) == "number" then
+                for _, group in ipairs(poisonGroups) do
+                    for _, rank in ipairs(group.ranks) do
+                        if rank.recipe == unit and poisonRanks[group.key] then
+                            poisonRanks[group.key] = nil
+                            layoutPoisons()
+                            if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
+                            addon.SaveSettings()
+                            notify("open the Poisons profession to refresh learned ranks")
+                        end
+                    end
+                end
+            end
+        elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
+            scanPoisonRanks()
+        elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
             or event == "ZONE_CHANGED_NEW_AREA" then
             layout()
+            layoutPoisons()
         elseif event ~= "UNIT_AURA" or (not secret(unit) and unit == "player") then
             update()
         end
         if event == "BAG_UPDATE_DELAYED" and Module.editor and Module.editor:IsShown() then
             Module.editor:Refresh()
+        end
+        if event == "BAG_UPDATE_DELAYED" and Module.poisonEditor and Module.poisonEditor:IsShown() then
+            Module.poisonEditor:Refresh()
         end
     end)
 end
@@ -531,8 +860,9 @@ end
 local function setSelection(entry, value)
     if type(value) ~= "boolean" then notify("invalid consumable selection") return end
     selected[entry.key] = value
-    layout()
+    if entry.key:match("^poison_") then layoutPoisons() else layout() end
     if Module.editor and Module.editor:IsShown() then Module.editor:Refresh() end
+    if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
 end
 
 function Module:GetOptionsSchema()
@@ -581,6 +911,22 @@ function Module:GetOptionsSchema()
               if type(v) ~= "boolean" then notify("invalid unavailable-item setting") return end
               hideUnavailable = v layout()
           end, tooltip = "Hide only when the buff is missing and the item count is zero. Active or unknown buffs remain visible. Changes to protected buttons wait until combat ends." },
+        { type = "checkbox", key = "poisonEnabled", label = "Show poisons bar", section = "General",
+          default = poisonDefault, allowWhenDisabled = true, get = function() return poisonEnabled end, set = function(v)
+              if type(v) ~= "boolean" then notify("invalid poisons display setting") return end
+              poisonEnabled = v refreshRuntime()
+          end, tooltip = "Enabled by default for rogues. The poisons bar is independent of the consumables bar." },
+        { type = "checkbox", key = "poisonLocked", label = "Lock poisons bar position", section = "General",
+          default = true, allowWhenDisabled = true, get = function() return poisonLocked end, set = function(v)
+              if type(v) ~= "boolean" then notify("invalid poisons lock setting") return end
+              poisonLocked = v layoutPoisons()
+          end, tooltip = "Unlock to move the poisons bar out of combat." },
+        { type = "checkbox", key = "showPoisonRanks", label = "Show all poison ranks in manager", section = "General",
+          default = false, allowWhenDisabled = true, hidden = true, get = function() return showPoisonRanks end, set = function(v)
+              if type(v) ~= "boolean" then notify("invalid poison rank display setting") return end
+              showPoisonRanks = v
+              if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
+          end },
         { type = "dropdown", key = "mainItem", label = "Main-hand application item", section = "Utility",
           default = "20749", choices = weaponChoices, allowWhenDisabled = true,
           get = function() return weaponItems.main end, set = function(v) Module:SetWeaponItem("main", v) end },
@@ -599,9 +945,19 @@ function Module:GetOptionsSchema()
                 or "Track this buff and click its icon to use the item.",
         }
     end
+    for _, entry in ipairs(poisonEntries) do
+        options[#options + 1] = {
+            type = "checkbox", key = entry.key, label = entry.label, section = "General",
+            default = false, allowWhenDisabled = true, hidden = true,
+            get = function() return selected[entry.key] == true end,
+            set = function(v) setSelection(entry, v) end,
+        }
+    end
     return { name = "Consumables", enabledKey = "enabled", options = options,
         action = { label = "Tracked consumables", button = "Manage consumables...", run = function() Module:ToggleEditor() end,
             tooltip = "Search and select the consumables shown on the bar." },
+        actions = { { label = "Tracked poisons", button = "Manage poisons...", run = function() Module:ToggleEditor(true) end,
+            tooltip = "Search and select the poisons shown on the separate bar." } },
         description = "Select consumables with Manage consumables. Click a bar icon to use its item. Yellow means missing, red means missing with none in bags, green means active, and blue or ? means unknown." }
 end
 
@@ -617,12 +973,13 @@ function Module:SetWeaponItem(hand, value)
     notify("invalid weapon application item")
 end
 
-function Module:ToggleEditor()
-    if not self.editor then self.editor = self:CreateEditor() end
-    if self.editor:IsShown() then self.editor:Hide() else self.editor:Show() end
+function Module:ToggleEditor(isPoison)
+    local key = isPoison and "poisonEditor" or "editor"
+    if not self[key] then self[key] = self:CreateEditor(isPoison) end
+    if self[key]:IsShown() then self[key]:Hide() else self[key]:Show() end
 end
 
-function Module:CreateEditor()
+function Module:CreateEditor(isPoison)
     local panel = CreateFrame("Frame", nil, UIParent, "BackdropTemplate")
     panel:SetSize(620, 550)
     panel:SetPoint("CENTER")
@@ -636,7 +993,7 @@ function Module:CreateEditor()
     close:SetPoint("TOPRIGHT", -4, -4)
     local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 20, -20)
-    title:SetText("Manage consumables")
+    title:SetText(isPoison and "Manage poisons" or "Manage consumables")
     local searchLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
     searchLabel:SetPoint("TOPLEFT", 20, -55)
     searchLabel:SetText("Search")
@@ -668,11 +1025,25 @@ function Module:CreateEditor()
     for index, name in ipairs({ "All", "Tracked", "In bags" }) do
         filterButton(name, 20 + (index - 1) * 95, -82, 90, panel.viewButtons, "view")
     end
-    for index, name in ipairs({ "All", "Flasks", "Elixirs", "Food", "Drinks", "Potions", "Weapons", "Other" }) do
-        filterButton(name, 20 + (index - 1) * 73, -112, 69, panel.categoryButtons, "category")
+    if not isPoison then
+        for index, name in ipairs({ "All", "Flasks", "Elixirs", "Food", "Drinks", "Potions", "Weapons", "Other" }) do
+            filterButton(name, 20 + (index - 1) * 73, -112, 69, panel.categoryButtons, "category")
+        end
+    else
+        panel.showRanks = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        panel.showRanks:SetSize(24, 24)
+        panel.showRanks:SetPoint("TOPLEFT", 20, -112)
+        local label = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        label:SetPoint("LEFT", panel.showRanks, "RIGHT", 3, 0)
+        label:SetText("Show all ranks (select individually)")
+        panel.showRanks:SetScript("OnClick", function(self)
+            showPoisonRanks = self:GetChecked() == true
+            panel:Refresh()
+            addon.SaveSettings()
+        end)
     end
 
-    panel.scroll = CreateFrame("ScrollFrame", "SabotonConsumablesEditorScrollFrame", panel, "UIPanelScrollFrameTemplate")
+    panel.scroll = CreateFrame("ScrollFrame", isPoison and "SabotonPoisonsEditorScrollFrame" or "SabotonConsumablesEditorScrollFrame", panel, "UIPanelScrollFrameTemplate")
     panel.scroll:SetPoint("TOPLEFT", 20, -145)
     panel.scroll:SetSize(555, 355)
     panel.content = CreateFrame("Frame", nil, panel.scroll)
@@ -680,12 +1051,13 @@ function Module:CreateEditor()
     panel.scroll:SetScrollChild(panel.content)
     panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     panel.empty:SetPoint("TOP", 0, -180)
-    panel.empty:SetText("No consumables match these filters.")
+    panel.empty:SetText(isPoison and "No poisons match these filters." or "No consumables match these filters.")
     local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hint:SetPoint("BOTTOMLEFT", 20, 20)
-    hint:SetText("Click a row to track or untrack. Items in bags appear first.")
+    hint:SetText(isPoison and "Automatic families and individual ranks can be tracked independently."
+        or "Click a row to track or untrack. Items in bags appear first.")
     panel.rows = {}
-    for _, entry in ipairs(items) do
+    for _, entry in ipairs(isPoison and poisonEntries or items) do
         local row = CreateFrame("Button", nil, panel.content)
         row:SetSize(540, 34)
         row.entry = entry
@@ -709,8 +1081,11 @@ function Module:CreateEditor()
         row:SetScript("OnEnter", function(self)
             if not GameTooltip then return end
             GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-            GameTooltip:SetHyperlink("item:" .. itemID(entry))
-            if entry.hand then
+            GameTooltip:SetHyperlink("item:" .. displayItemID(entry))
+            if entry.ranks then
+                GameTooltip:AddLine("Automatically uses the highest learned rank found in your Poisons profession.", 1, 0.82, 0, true)
+                if not itemID(entry) then GameTooltip:AddLine("Learn a recipe and open the Poisons profession to identify the rank.", 1, 0.82, 0, true) end
+            elseif entry.hand then
                 GameTooltip:AddLine("Tracks any temporary enchant or imbue on this hand, not the selected item's identity.", 1, 0.82, 0, true)
             elseif entry.sharedEffect then
                 GameTooltip:AddLine("Other items can share this buff, including different strengths.", 1, 0.82, 0, true)
@@ -727,10 +1102,13 @@ function Module:CreateEditor()
         local matches = {}
         for _, row in ipairs(self.rows) do
             local entry, label = row.entry, itemLabel(row.entry)
-            local count, readable = itemCount(itemID(entry))
+            local id = itemID(entry)
+            local count, readable
+            if id then count, readable = itemCount(id) end
             local owned = readable and count > 0
             row:Hide()
-            if (self.view == "All" or (self.view == "Tracked" and selected[entry.key])
+            if (not isPoison or entry.ranks or showPoisonRanks)
+                and (self.view == "All" or (self.view == "Tracked" and selected[entry.key])
                 or (self.view == "In bags" and owned))
                 and (self.category == "All" or category(entry) == self.category)
                 and label:lower():find(query, 1, true) then
@@ -748,9 +1126,9 @@ function Module:CreateEditor()
             row:SetPoint("TOPLEFT", self.content, "TOPLEFT", 0, -(index - 1) * 36)
             row.background:SetColorTexture(match.rank == 1 and 0.12 or 0.08,
                 match.rank == 1 and 0.25 or 0.08, 0.08, 0.8)
-            local texture = read(C_Item and C_Item.GetItemIconByID, "item icon", itemID(entry))
+            local texture = read(C_Item and C_Item.GetItemIconByID, "item icon", displayItemID(entry))
             row.icon:SetTexture(texture or 134400)
-            row.name:SetText(match.label)
+            row.name:SetText(match.label .. (entry.ranks and " (automatic)" or ""))
             row.count:SetText("Bags: " .. (match.readable and tostring(match.count) or "?"))
             row.tracked:SetText(selected[entry.key] and "Tracked" or "+ Track")
             row:Show()
@@ -763,6 +1141,7 @@ function Module:CreateEditor()
         end
         for name, button in pairs(self.viewButtons) do button:SetEnabled(name ~= self.view) end
         for name, button in pairs(self.categoryButtons) do button:SetEnabled(name ~= self.category) end
+        if self.showRanks then self.showRanks:SetChecked(showPoisonRanks) end
     end
     panel:Hide()
     panel:SetScript("OnShow", function() panel:Refresh() end)
@@ -770,20 +1149,45 @@ function Module:CreateEditor()
 end
 
 function Module:GetPersistentState()
-    return { position = position }
+    local ranks = {}
+    for key, value in pairs(poisonRanks) do ranks[key] = value end
+    return { position = position, poisonPosition = poisonPosition, poisonRanks = ranks }
 end
 
 function Module:LoadPersistentState(state)
-    if type(state) ~= "table" or type(state.position) ~= "table" then return end
-    local x, y = state.position.x, state.position.y
-    if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y
-        or math.abs(x) > 10000 or math.abs(y) > 10000 then return end
-    position = { x = x, y = y }
-    positionPending = true
-    if frame and not combat() then
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
-        positionPending = false
+    if type(state) ~= "table" then return end
+    if type(state.poisonRanks) == "table" then
+        poisonRanks = {}
+        for _, group in ipairs(poisonGroups) do
+            for _, rank in ipairs(group.ranks) do
+                if state.poisonRanks[group.key] == rank.item then poisonRanks[group.key] = rank.item end
+            end
+        end
+        if poisonFrame then layoutPoisons() end
+    end
+    local function validPosition(value)
+        if type(value) ~= "table" then return nil end
+        local x, y = value.x, value.y
+        if type(x) ~= "number" or type(y) ~= "number" or x ~= x or y ~= y
+            or math.abs(x) > 10000 or math.abs(y) > 10000 then return nil end
+        return { x = x, y = y }
+    end
+    local oldPosition, newPoisonPosition = validPosition(state.position), validPosition(state.poisonPosition)
+    if oldPosition then
+        position, positionPending = oldPosition, true
+        if frame and not combat() then
+            frame:ClearAllPoints()
+            frame:SetPoint("CENTER", UIParent, "CENTER", position.x, position.y)
+            positionPending = false
+        end
+    end
+    if newPoisonPosition then
+        poisonPosition, poisonPositionPending = newPoisonPosition, true
+        if poisonFrame and not combat() then
+            poisonFrame:ClearAllPoints()
+            poisonFrame:SetPoint("CENTER", UIParent, "CENTER", poisonPosition.x, poisonPosition.y)
+            poisonPositionPending = false
+        end
     end
 end
 

@@ -26,9 +26,12 @@ function methods:SetClampedToScreen() end
 function methods:SetFrameStrata() end
 function methods:SetBackdrop() end
 function methods:SetAutoFocus() end
+function methods:SetNumeric() end
 function methods:ClearFocus() end
 function methods:SetJustifyH() end
 function methods:SetEnabled(value) self.enabled = value end
+function methods:SetChecked(value) self.checked = value end
+function methods:GetChecked() return self.checked end
 function methods:SetColorTexture(...) self.color = { ... } end
 function methods:SetScrollChild(child) self.scrollChild = child end
 function methods:SetVerticalScroll(value) self.scroll = value end
@@ -43,6 +46,7 @@ function methods:SetAttribute(key, value)
 end
 function methods:GetAttribute(key) return self.attributes[key] end
 function methods:SetScript(key, fn) self.scripts[key] = fn end
+function methods:HookScript(key, fn) self.hooks = self.hooks or {} self.hooks[key] = fn end
 function methods:RegisterEvent(event) self.events[event] = true end
 function methods:SetTexture(value) self.texture = value end
 function methods:SetVertexColor(...) self.color = { ... } end
@@ -595,4 +599,165 @@ assertOrder({ "giants", "squid", "rumsey_dark", "major_frenzy" })
 auras[17626] = { expirationTime = 200 }
 fire("UNIT_AURA", "player")
 assertOrder({ "titans", "giants", "squid", "rumsey_dark", "major_frenzy" })
+
+local function defaultForClass(class)
+    UnitClass = function() return "class", class end
+    local otherModule
+    local other = { modules = {}, RegisterModule = function(name, value) otherModule = value end }
+    assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", other)
+    for _, spec in ipairs(otherModule:GetOptionsSchema().options) do
+        if spec.key == "poisonEnabled" then return spec.get(), spec.default end
+    end
+end
+local rogue, rogueDefault = defaultForClass("ROGUE")
+local warrior, warriorDefault = defaultForClass("WARRIOR")
+assert(rogue and rogueDefault and not warrior and not warriorDefault, "only rogues enable poisons by default")
+UnitClass = nil
+assert(not specs.poisonEnabled.get())
+specs.enabled.set(false)
+specs.poisonEnabled.set(true)
+specs.poison_instant_1.set(true)
+local poison = assert(button("poison_instant_1"))
+assert(module.poisonFrame.shown and poison.attributes.item == "item:6947"
+    and poison.attributes.type1 == "item" and poison.attributes["shift-type1"] == "",
+    "poisons must have a separate secure item bar with shift-click item use suppressed")
+counts[6947] = 7
+fire("BAG_UPDATE_DELAYED")
+assert(poison.count.text == "7" and not poison.icon.desaturated, "poison bag counts refresh independently")
+inCombat = true
+specs.poison_instant_1.set(false)
+assert(poison.shown, "poison selection must defer protected layout in combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(not poison.shown, "deferred poison selection applies after combat")
+module:ToggleEditor(true)
+local poisonEditor = assert(module.poisonEditor)
+local poisonRow, groupRow
+for _, row in ipairs(poisonEditor.rows) do
+    if row.entry.key == "poison_instant_1" then poisonRow = row end
+    if row.entry.key == "poison_group_instant" then groupRow = row end
+end
+assert(groupRow.shown and not poisonRow.shown and not specs.showPoisonRanks.get(),
+    "the manager defaults to automatic poison families")
+poisonEditor.showRanks:SetChecked(true)
+poisonEditor.showRanks.scripts.OnClick(poisonEditor.showRanks)
+assert(poisonRow.shown and groupRow.shown and specs.showPoisonRanks.get(),
+    "show all ranks reveals manual rank rows without hiding families")
+local savedBeforePoison = saved
+poisonRow.scripts.OnClick()
+assert(specs.poison_instant_1.get() and saved == savedBeforePoison + 1 and poison.shown,
+    "poison manager selection saves and updates the bar")
+module:LoadPersistentState({ poisonPosition = { x = 33, y = -44 } })
+assert(module:GetPersistentState().poisonPosition.x == 33 and module.poisonFrame.point[4] == 33)
+module:LoadPersistentState({ poisonPosition = { x = math.huge, y = 0 } })
+assert(module:GetPersistentState().poisonPosition.x == 33, "invalid poison positions must be rejected")
+
+local shift = true
+function IsShiftKeyDown() return shift end
+poison.hooks.OnClick(poison, "LeftButton", false)
+local popup = assert(module.poisonCraft)
+local craftButton
+for _, f in ipairs(frames) do if f.parent == popup and f.text == "Craft" then craftButton = f end end
+assert(popup:IsShown() and craftButton, "shift-click opens a quantity dialog")
+local crafted
+C_TradeSkillUI = {
+    IsTradeSkillReady = function() return true end,
+    GetAllRecipeIDs = function() return { 12, 34 } end,
+    GetRecipeItemLink = function(id) return id == 34 and "|Hitem:6947:0|h[Instant Poison]|h" or "|Hitem:2892:0|h" end,
+    GetRecipeInfo = function() return { learned = true } end,
+    GetCraftableCount = function() return 5 end,
+    CraftRecipe = function(id, quantity) crafted = { id, quantity } end,
+}
+popup.quantity:SetText("6")
+craftButton.scripts.OnClick()
+assert(not crafted and popup.shown and messages[#messages]:find("not enough reagents", 1, true))
+popup.quantity:SetText("0")
+craftButton.scripts.OnClick()
+assert(not crafted and messages[#messages]:find("whole number", 1, true))
+popup.quantity:SetText("3")
+inCombat = true
+craftButton.scripts.OnClick()
+assert(not crafted and messages[#messages]:find("combat", 1, true))
+inCombat = false
+C_TradeSkillUI.GetRecipeInfo = function() return { learned = false } end
+craftButton.scripts.OnClick()
+assert(not crafted and messages[#messages]:find("not learned", 1, true))
+C_TradeSkillUI.GetRecipeInfo = function() return { learned = true } end
+craftButton.scripts.OnClick()
+assert(crafted[1] == 34 and crafted[2] == 3 and not popup.shown, "Craft starts the requested batch")
+poison.hooks.OnClick(poison, "LeftButton", false)
+crafted = nil
+C_TradeSkillUI.GetRecipeInfo = function() return { learned = true, disabled = true } end
+craftButton.scripts.OnClick()
+assert(not crafted and popup.shown and messages[#messages]:find("disabled", 1, true))
+C_TradeSkillUI.GetRecipeInfo = function() return { learned = true } end
+C_TradeSkillUI.CraftRecipe = function() error("blocked") end
+craftButton.scripts.OnClick()
+assert(popup.shown and messages[#messages]:find("crafting failed", 1, true))
+C_TradeSkillUI.IsTradeSkillReady = function() return false end
+craftButton.scripts.OnClick()
+assert(popup.shown and messages[#messages]:find("open your Poisons", 1, true))
+shift = false
+popup:Hide()
+poison.hooks.OnClick(poison, "LeftButton", false)
+assert(not popup.shown, "ordinary clicks must not open the craft dialog")
+
+specs.poison_group_instant.set(true)
+local automatic = assert(button("poison_group_instant"))
+assert(automatic.shown and not automatic.itemID and automatic.attributes.type1 == ""
+    and automatic.count.text == "?", "unknown learned rank must not use a guessed item")
+local learned = { [8681] = true, [8687] = true, [8691] = false }
+C_TradeSkillUI.IsTradeSkillReady = function() return true end
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 8681, 8687, 8691, 12345 } end
+C_TradeSkillUI.GetRecipeInfo = function(id) return { learned = learned[id] } end
+counts[6949] = 0
+fire("TRADE_SKILL_LIST_UPDATE")
+assert(automatic.itemID == 6949 and automatic.attributes.item == "item:6949"
+    and automatic.count.text == "0", "automatic selection uses the highest learned rank, not stocked lower ranks")
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 12345 } end
+fire("TRADE_SKILL_LIST_UPDATE")
+assert(automatic.itemID == 6949, "opening another profession must not erase the cached poison rank")
+C_TradeSkillUI.GetAllRecipeIDs = function() return { 8681, 8687, 8691, 12345 } end
+assert(module:GetPersistentState().poisonRanks.poison_group_instant == 6949)
+local savedRanks = module:GetPersistentState()
+module:LoadPersistentState({ poisonRanks = { poison_group_instant = 999 } })
+assert(not module:GetPersistentState().poisonRanks.poison_group_instant,
+    "invalid cached ranks must be discarded")
+module:LoadPersistentState(savedRanks)
+assert(automatic.itemID == 6949, "a validated cached rank restores its item")
+learned[8691] = true
+inCombat = true
+fire("TRADE_SKILL_LIST_UPDATE")
+assert(automatic.itemID == 6949 and automatic.attributes.item == "item:6949",
+    "learned-rank changes do not mutate protected buttons in combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(automatic.itemID == 6950 and automatic.attributes.item == "item:6950",
+    "the new highest rank applies after combat")
+fire("NEW_RECIPE_LEARNED", 11341)
+assert(not automatic.itemID and automatic.attributes.type1 == "" and automatic.count.text == "?",
+    "learning a new rank invalidates the cached choice until the profession is rescanned")
+learned[8691] = secretValue
+fire("TRADE_SKILL_LIST_UPDATE")
+assert(not automatic.itemID, "unreadable learning data must not guess a rank")
+learned[8691] = true
+fire("TRADE_SKILL_LIST_UPDATE")
+shift = true
+automatic.hooks.OnClick(automatic, "LeftButton", false)
+assert(popup.itemID == 6950, "automatic crafting uses the same resolved rank")
+C_TradeSkillUI.GetRecipeItemLink = function(id)
+    if id == 8691 then return "|Hitem:6950:0|h[Instant Poison III]|h" end
+end
+C_TradeSkillUI.CraftRecipe = function(id, quantity) crafted = { id, quantity } end
+popup.quantity:SetText("3")
+craftButton.scripts.OnClick()
+assert(crafted[1] == 8691 and crafted[2] == 3 and not popup.shown,
+    "automatic crafting starts the resolved rank's recipe")
+automatic.hooks.OnClick(automatic, "LeftButton", false)
+fire("NEW_RECIPE_LEARNED", 11341)
+craftButton.scripts.OnClick()
+assert(popup.shown and messages[#messages]:find("rank changed", 1, true),
+    "a stale crafting dialog must not craft a different rank")
+poisonEditor.showRanks:SetChecked(false)
+poisonEditor.showRanks.scripts.OnClick(poisonEditor.showRanks)
+assert(not poisonRow.shown and poison.shown and specs.poison_instant_1.get(),
+    "hiding rank rows must not clear existing manual selections")
 print("Consumables tests passed")

@@ -1,7 +1,12 @@
 # Saboton Essentials - Changelog
 
-## Unreleased
+## [1.2.0-beta] - 2026-12-10
 
+- Add optional Chocobo music for druid Travel Form or mounts, off by default, and a Travel Form shifting sound enabled by default for Skyborne.
+
+## [1.1.5-beta] - 2026-12-08
+
+- Add a separate selectable poisons bar, enabled by default for rogues, with automatic learned ranks, optional individual ranks, item application and quantity-based crafting.
 - Add Blizzard-style radial countdown shading to AoE Taunt and Disarm icons, keeping the seconds visible above it.
 
 ## [1.1.4-beta] - 2026-12-08

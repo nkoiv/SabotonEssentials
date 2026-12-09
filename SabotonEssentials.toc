@@ -2,7 +2,7 @@
 ## Title: Saboton Essentials
 ## Notes: Consumable reminders, party cooldowns, dungeon exits, lava swimming, chat tabs, gathering timers, tank-target marks, and combat alerts.
 ## Author: nikok
-## Version: 1.1.4-beta
+## Version: 1.2.0-beta
 ## DefaultState: enabled
 ## IconTexture: Interface\Icons\Spell_Frost_FrostNova
 ## SavedVariables: SabotonEssentialsDB
@@ -19,6 +19,7 @@ src\Modules\SqueakyToy.lua
 src\Modules\ExtraAttack.lua
 src\Modules\GatheringTimer.lua
 src\Modules\LavaSwim.lua
+src\Modules\TravelEnhancements.lua
 src\Modules\MobTimer.lua
 src\Modules\MobDeathProbe.lua
 src\Modules\PartyCooldownTracker.lua
