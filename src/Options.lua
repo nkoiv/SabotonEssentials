@@ -838,7 +838,8 @@ local function moduleSwitchSchema()
     for _, key in ipairs(keys) do
         options[#options + 1] = {
             type = "checkbox", key = key,
-            label = "Enable " .. (moduleNames[key] or key) .. " module (reload required)", default = true,
+            label = key == "consumables" and "Enable Consumables (reload)"
+                or "Enable " .. (moduleNames[key] or key) .. " module (reload required)", default = true,
             tooltip = "Enable or disable the entire module. Settings are retained; reload the UI to apply the change.",
             get = function() return addon.IsModuleEnabled(key) end,
             set = function(value) addon.SetModuleEnabled(key, value) end,

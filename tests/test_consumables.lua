@@ -1,4 +1,4 @@
-local now, inCombat, group, raid, secureExecution = 100, false, false, false, false
+local now, inCombat, group, raid, secureExecution, alt = 100, false, false, false, false, false
 local instanceType = "none"
 local auras, counts, enchants, frames, messages, tickers = {}, {}, {}, {}, {}, {}
 local secretValue = {}
@@ -8,7 +8,7 @@ function InCombatLockdown() return inCombat and true or nil end
 function IsInGroup() return group end
 function IsInRaid() return raid end
 function IsInInstance() return instanceType ~= "none", instanceType end
-function IsAltKeyDown() return false end
+function IsAltKeyDown() return alt end
 function GetTime() return now end
 
 local methods = {}
@@ -23,8 +23,17 @@ function methods:SetWidth(value) self.width = value end
 function methods:SetAllPoints() end
 function methods:SetMovable() end
 function methods:SetClampedToScreen() end
+function methods:SetClampRectInsets(...) protected(self) self.clampInsets = { ... } end
+function methods:StartMoving() self.moving = true end
+function methods:StopMovingOrSizing() self.moving = false end
+function methods:SetFrameLevel(value) self.frameLevel = value end
+function methods:GetFrameLevel() return self.frameLevel or 1 end
+function methods:GetCenter()
+    return 500 + (self.dragX or 0), 400 + (self.dragY or 0)
+end
 function methods:SetFrameStrata() end
 function methods:SetBackdrop() end
+function methods:SetBackdropColor(...) self.backdropColor = { ... } end
 function methods:SetAutoFocus() end
 function methods:SetNumeric() end
 function methods:ClearFocus() end
@@ -36,8 +45,8 @@ function methods:SetColorTexture(...) self.color = { ... } end
 function methods:SetScrollChild(child) self.scrollChild = child end
 function methods:SetVerticalScroll(value) self.scroll = value end
 function methods:GetVerticalScroll() return self.scroll or 0 end
-function methods:EnableMouse() end
-function methods:RegisterForDrag() end
+function methods:EnableMouse(value) self.mouse = value end
+function methods:RegisterForDrag(...) self.dragButtons = { ... } end
 function methods:RegisterForClicks(...) self.clicks = { ... } end
 function methods:SetAttribute(key, value)
     protected(self)
@@ -46,6 +55,7 @@ function methods:SetAttribute(key, value)
 end
 function methods:GetAttribute(key) return self.attributes[key] end
 function methods:SetScript(key, fn) self.scripts[key] = fn end
+function methods:GetScript(key) return self.scripts[key] end
 function methods:HookScript(key, fn) self.hooks = self.hooks or {} self.hooks[key] = fn end
 function methods:RegisterEvent(event) self.events[event] = true end
 function methods:SetTexture(value) self.texture = value end
@@ -399,6 +409,12 @@ assert(specs.confirmation.get() == "flasks", "confirmation defaults to flasks")
 specs.titans.set(true)
 specs.natural_accuracy.set(true)
 local flask, naturalFlask = button("titans"), button("natural_accuracy")
+assert(not click(flask) and flask.confirm.text == "Confirm")
+alt = true
+flask.scripts.OnDragStart(flask)
+assert(flask.parent.moving and flask.confirm.text == "", "dragging cancels an armed confirmation")
+flask.scripts.OnDragStop(flask)
+alt = false
 assert(not click(flask) and flask.confirm.text == "Confirm", "first flask click must only request confirmation")
 assert(click(flask) == "item:13510" and flask.confirm.text == "", "second flask click must use the item and reset")
 assert(not click(flask))
@@ -477,6 +493,7 @@ local savesBefore = saved
 module:ToggleEditor()
 local editor = assert(module.editor)
 assert(editor:IsShown() and saved == savesBefore, "opening the manager must not alter selections")
+assert(editor.backdropColor[4] == 1, "the manager background must be opaque")
 local rows = {}
 for _, row in ipairs(editor.rows) do rows[row.entry.key] = row end
 assert(rows.giants.point[5] > rows.mongoose.point[5] and rows.mongoose.point[5] > rows.titans.point[5],
@@ -487,9 +504,12 @@ assert(rows.giants.background.color[2] > rows.titans.background.color[2] and row
 editor.viewButtons["In bags"].scripts.OnClick()
 assert(rows.giants.shown and rows.mongoose.shown and not rows.titans.shown and not rows.cunning.shown,
     "in-bags view includes only known positive counts")
+assert(editor.viewButtons["In bags"].text == "[In bags]" and editor.viewButtons.All.text == "All",
+    "the selected view must remain visibly distinct")
 editor.viewButtons.All.scripts.OnClick()
 editor.categoryButtons.Flasks.scripts.OnClick()
 assert(rows.titans.shown and not rows.giants.shown, "category filters must limit the list")
+assert(editor.categoryButtons.Flasks.text == "[Flasks]", "the selected category must be visible")
 editor.categoryButtons.All.scripts.OnClick()
 editor.search:SetText("cUNnING")
 editor.search.scripts.OnTextChanged()
@@ -500,6 +520,10 @@ assert(not rows.mainhand.shown, "weapon search reflects the selected application
 editor.search:SetText("no such consumable")
 editor.search.scripts.OnTextChanged()
 assert(editor.empty.shown, "empty results explain why no rows are visible")
+editor.clearFilters.scripts.OnClick()
+assert(editor.search:GetText() == "" and editor.view == "All" and editor.category == "All"
+    and not editor.empty.shown and editor.viewButtons.All.text == "[All]",
+    "clearing filters restores all results and selected filter indicators")
 editor.search:SetText("brilliant mana oil")
 editor.search.scripts.OnTextChanged()
 specs.mainItem.set("20748")
@@ -558,10 +582,24 @@ for _, active in ipairs(drinks) do
     end
     auras[active[3]] = nil
 end
+editor.categoryButtons.Potions.scripts.OnClick()
+for _, potion in ipairs({ { "demon_slaying", 9224, 11406 }, { "beast_slaying", 250955, 1252559 } }) do
+    local key, item, aura = potion[1], potion[2], potion[3]
+    assert(rows[key].shown and not specs[key].get(), "slaying potions must be available in the Potions filter")
+    rows[key].scripts.OnClick()
+    local reminder = assert(button(key))
+    assert(reminder.attributes.item == "item:" .. item and click(reminder) == "item:" .. item,
+        "slaying potion reminders must use the correct item")
+    auras[aura] = { expirationTime = 200 }
+    fire("UNIT_AURA", "player")
+    assert(reminder.state == "active", "slaying potion reminders must detect their own buff")
+    auras[aura] = nil
+    rows[key].scripts.OnClick()
+end
 module:ToggleEditor()
 assert(not editor:IsShown(), "manager action toggles its window")
 
-for _, spec in pairs(specs) do if spec.hidden then spec.set(false) end end
+for _, spec in pairs(specs) do if spec.hidden and spec.key ~= "locked" then spec.set(false) end end
 for _, key in ipairs({ "fire_protection", "free_action", "major_frenzy", "rumsey_dark",
     "squid", "mainhand", "firewater", "cunning", "giants", "natural_accuracy", "titans" }) do
     specs[key].set(true)
@@ -589,7 +627,7 @@ for _, key in ipairs({ "mongoose", "agility", "intellect", "sages", "bruteforce"
 assertOrder({ "titans", "natural_accuracy", "giants", "mongoose", "agility", "intellect", "sages",
     "bruteforce", "cunning", "firewater", "mainhand", "squid", "rumsey_dark", "major_frenzy", "free_action" })
 assert(fireProtection.point[5] == -110, "protection row must follow wrapped normal rows")
-for _, spec in pairs(specs) do if spec.hidden then spec.set(false) end end
+for _, spec in pairs(specs) do if spec.hidden and spec.key ~= "locked" then spec.set(false) end end
 counts[13510], counts[9206], counts[13928], counts[21114], counts[250943] = 0, 1, 1, 1, 1
 auras[17626] = nil
 specs.hideUnavailable.set(true)
@@ -760,4 +798,190 @@ poisonEditor.showRanks:SetChecked(false)
 poisonEditor.showRanks.scripts.OnClick(poisonEditor.showRanks)
 assert(not poisonRow.shown and poison.shown and specs.poison_instant_1.get(),
     "hiding rank rows must not clear existing manual selections")
+
+specs.enabled.set(true)
+module:ToggleEditor()
+local multiBarEditor = assert(module.editor)
+multiBarEditor.search:SetText("")
+multiBarEditor.categoryButtons.All.scripts.OnClick()
+multiBarEditor.barAdd.scripts.OnClick()
+assert(multiBarEditor.barLabel.text == "Bar 2 of 2" and multiBarEditor.barLock:GetChecked(),
+    "adding a bar selects a new, independently locked bar")
+local giantsRow
+for _, row in ipairs(multiBarEditor.rows) do
+    if row.entry.key == "giants" then giantsRow = row end
+end
+assert(giantsRow and giantsRow.shown)
+giantsRow.scripts.OnClick(giantsRow)
+local firstBarGiants, secondBarGiants
+for _, candidate in ipairs(frames) do
+    if candidate.protected and candidate.entry and candidate.entry.key == "giants" then
+        if candidate.parent == module.frame then firstBarGiants = candidate
+        else secondBarGiants = candidate end
+    end
+end
+assert(firstBarGiants and secondBarGiants and firstBarGiants.active and secondBarGiants.active,
+    "the new bar selection is independent of bar one's existing selection")
+assert(secondBarGiants.parent.point[4] == 25 and secondBarGiants.parent.point[5] == 5,
+    "an unpositioned second bar starts offset from bar one's saved position")
+assert(secondBarGiants.parent.clampInsets[3] == 16 and secondBarGiants.dragButtons[1] == "LeftButton",
+    "bar clamping includes the handle and icons register for dragging")
+secondBarGiants.scripts.OnDragStart(secondBarGiants)
+assert(not secondBarGiants.parent.moving, "a locked bar icon cannot drag without Alt")
+alt = true
+secondBarGiants.scripts.OnDragStart(secondBarGiants)
+assert(secondBarGiants.parent.moving and multiBarEditor.barLock:GetChecked(),
+    "Alt-dragging an icon moves its locked bar without unlocking it")
+secondBarGiants.parent.dragX, secondBarGiants.parent.dragY = 60, -80
+secondBarGiants.scripts.OnDragStop()
+alt = false
+assert(module:GetPersistentState().bars[2].position.x == 60 and click(secondBarGiants) == "item:9206",
+    "icon dragging saves the correct bar and leaves normal clicks usable")
+multiBarEditor.barPrevious.scripts.OnClick()
+assert(multiBarEditor.barLabel.text == "Bar 1 of 2")
+giantsRow.scripts.OnClick(giantsRow)
+assert(not firstBarGiants.active and secondBarGiants.active,
+    "untracking from bar one leaves bar two unchanged")
+giantsRow.scripts.OnClick(giantsRow)
+assert(firstBarGiants.active and secondBarGiants.active,
+    "the same consumable can be tracked independently on both bars")
+giantsRow.scripts.OnClick(giantsRow)
+assert(not firstBarGiants.active and secondBarGiants.active)
+multiBarEditor.barNext.scripts.OnClick()
+multiBarEditor.barLock:SetChecked(false)
+multiBarEditor.barLock.scripts.OnClick(multiBarEditor.barLock)
+assert(not multiBarEditor.barLock:GetChecked() and secondBarGiants.parent.handle.shown,
+    "each new bar has its own movable lock")
+assert(secondBarGiants.parent.handle.mouse and specs.locked.get() == true,
+    "unlocking bar two enables its handle without unlocking bar one")
+secondBarGiants.scripts.OnDragStart(secondBarGiants)
+assert(secondBarGiants.parent.moving and not module.frame.moving,
+    "dragging an unlocked icon moves its own bar independently")
+secondBarGiants.parent.dragX, secondBarGiants.parent.dragY = 81, -92
+secondBarGiants.scripts.OnDragStop()
+assert(not secondBarGiants.parent.moving, "the second bar must stop moving on release")
+local multiBarState = module:GetPersistentState()
+assert(multiBarState.position.x == 25 and multiBarState.bars[2].selected.giants
+    and multiBarState.bars[2].locked == false and multiBarState.bars[2].position.x == 81
+    and multiBarState.bars[2].position.y == -92,
+    "new bar selection, lock and dragged position persist without changing bar one")
+multiBarEditor.barLock:SetChecked(true)
+multiBarEditor.barLock.scripts.OnClick(multiBarEditor.barLock)
+assert(not secondBarGiants.parent.handle.shown and not secondBarGiants.parent.handle.mouse,
+    "locking bar two hides and disables its handle")
+secondBarGiants.parent.handle.scripts.OnDragStart()
+assert(not secondBarGiants.parent.moving, "a locked bar cannot be dragged")
+inCombat = true
+alt = true
+secondBarGiants.scripts.OnDragStart(secondBarGiants)
+assert(not secondBarGiants.parent.moving, "icons cannot move protected bars during combat")
+alt = false
+multiBarEditor.barLock:SetChecked(false)
+multiBarEditor.barLock.scripts.OnClick(multiBarEditor.barLock)
+assert(not secondBarGiants.parent.handle.shown, "unlocking a protected bar waits until combat ends")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(secondBarGiants.parent.handle.shown and secondBarGiants.parent.handle.mouse,
+    "bar two becomes movable after combat")
+inCombat = true fire("PLAYER_REGEN_DISABLED")
+assert(not multiBarEditor.barReset.enabled, "position reset must be disabled in combat")
+multiBarEditor.barReset.scripts.OnClick()
+assert(module:GetPersistentState().bars[2].position.x == 81, "combat reset must not change a position")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+local resetSaves = saved
+multiBarEditor.barReset.scripts.OnClick()
+local resetState = module:GetPersistentState()
+assert(resetState.bars[2].position.x == 0 and resetState.bars[2].position.y == -160
+    and resetState.position.x == 25 and resetState.bars[2].selected.giants
+    and secondBarGiants.parent.point[4] == 0 and secondBarGiants.parent.point[5] == -160
+    and saved == resetSaves + 1,
+    "reset recovers only the selected bar and persists its position")
+module:LoadPersistentState(multiBarState)
+assert(secondBarGiants.parent.point[4] == 81 and secondBarGiants.parent.point[5] == -92,
+    "each bar restores its own position")
+module:ToggleEditor()
+
+local restoredModule
+local restoredAddon = {
+    modules = {},
+    TimerBars = addon.TimerBars,
+    Print = function() end,
+    SaveSettings = function() end,
+}
+restoredAddon.RegisterModule = function(name, value) restoredAddon.modules[name] = value end
+assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", restoredAddon)
+restoredModule = assert(restoredAddon.modules.consumables)
+restoredModule:OnEnable()
+restoredModule:LoadPersistentState(multiBarState)
+restoredModule:FinishRestore()
+local restoredGiants
+for _, candidate in ipairs(frames) do
+    if candidate.protected and candidate.entry and candidate.entry.key == "giants"
+        and candidate.parent.point[4] == 81 and candidate.parent.point[5] == -92 then
+        restoredGiants = candidate
+    end
+end
+assert(restoredGiants and restoredGiants.active and restoredGiants.parent:IsShown()
+    and restoredGiants.parent.handle.shown and restoredGiants.parent.handle.mouse
+    and #restoredModule:GetPersistentState().bars == 2,
+    "saved additional bars restore their selections, positions and unlocked handles after reload")
+
+module:ToggleEditor()
+multiBarEditor.barAdd.scripts.OnClick()
+local thirdBarState = module:GetPersistentState()
+assert(#thirdBarState.bars == 3 and multiBarEditor.activeBar == 3)
+local cunningRow
+for _, row in ipairs(multiBarEditor.rows) do
+    if row.entry.key == "cunning" then cunningRow = row end
+end
+cunningRow.scripts.OnClick(cunningRow)
+multiBarEditor.barPrevious.scripts.OnClick()
+assert(multiBarEditor.activeBar == 2 and multiBarEditor.barRemove.enabled)
+local beforeRemoval = saved
+multiBarEditor.barRemove.scripts.OnClick()
+assert(multiBarEditor.confirmRemove:IsShown() and #module:GetPersistentState().bars == 3,
+    "removing a bar requires confirmation")
+multiBarEditor.confirmRemove.cancel.scripts.OnClick()
+assert(not multiBarEditor.confirmRemove:IsShown() and #module:GetPersistentState().bars == 3
+    and saved == beforeRemoval, "cancelling removal must leave bars unchanged")
+multiBarEditor.barRemove.scripts.OnClick()
+inCombat = true fire("PLAYER_REGEN_DISABLED")
+assert(not multiBarEditor.barRemove.enabled)
+multiBarEditor.confirmRemove.remove.scripts.OnClick()
+assert(#module:GetPersistentState().bars == 3 and multiBarEditor.confirmRemove:IsShown(),
+    "confirmation cannot remove a bar during combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+multiBarEditor.confirmRemove.remove.scripts.OnClick()
+local afterRemoval = module:GetPersistentState()
+assert(#afterRemoval.bars == 2 and afterRemoval.position.x == 25
+    and afterRemoval.bars[2].selected.cunning and not afterRemoval.bars[2].selected.giants
+    and not secondBarGiants.parent.shown and not secondBarGiants.active and saved == beforeRemoval + 1,
+    "removal hides only the chosen bar and preserves the other bars and saved state")
+local afterRemovalAddon = { modules = {}, TimerBars = addon.TimerBars, Print = function() end, SaveSettings = function() end }
+afterRemovalAddon.RegisterModule = function(name, value) afterRemovalAddon.modules[name] = value end
+assert(loadfile("src/Modules/Consumables.lua"))("SabotonEssentials", afterRemovalAddon)
+local afterRemovalModule = assert(afterRemovalAddon.modules.consumables)
+afterRemovalModule:OnEnable()
+afterRemovalModule:LoadPersistentState(afterRemoval)
+afterRemovalModule:FinishRestore()
+local reloadedState = afterRemovalModule:GetPersistentState()
+assert(#reloadedState.bars == 2 and reloadedState.bars[2].selected.cunning
+    and not reloadedState.bars[2].selected.giants,
+    "removing a bar persists across a fresh module reload")
+multiBarEditor.barPrevious.scripts.OnClick()
+assert(not multiBarEditor.barRemove.enabled)
+multiBarEditor.barRemove.scripts.OnClick()
+assert(not multiBarEditor.confirmRemove:IsShown() and #module:GetPersistentState().bars == 2,
+    "bar one cannot be removed")
+multiBarEditor.barAdd.scripts.OnClick()
+assert(not module:GetPersistentState().bars[3].selected.giants
+    and not secondBarGiants.parent.shown, "a reused bar starts empty rather than restoring removed selections")
+giantsRow.scripts.OnClick(giantsRow)
+assert(secondBarGiants.parent.shown and secondBarGiants.active
+    and secondBarGiants.parent.point[4] == 25 and secondBarGiants.parent.point[5] == 85,
+    "reusing a removed bar resets its position and renders the new selection")
+multiBarEditor.barAdd.scripts.OnClick()
+multiBarEditor.barReset.scripts.OnClick()
+local emptyBarState = module:GetPersistentState()
+assert(emptyBarState.bars[4].position.x == 0 and emptyBarState.bars[4].position.y == -160,
+    "reset also saves the position of an empty bar that has no frame yet")
 print("Consumables tests passed")

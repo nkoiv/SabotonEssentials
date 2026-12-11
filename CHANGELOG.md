@@ -1,5 +1,22 @@
 # Saboton Essentials - Changelog
 
+## [1.20.1-beta.1] - 2026-12-11
+
+- Allow dragging consumable bars from their icons and reset a selected bar's position if its handle is off-screen.
+
+## [1.20.1-beta] - 2026-12-11
+
+- Improve consumables configuration with clearer bar controls, confirmed removal of extra bars, visible filter states and a more readable manager.
+- Offset unpositioned consumable bars so their drag handles are easier to find.
+
+## [1.20.1] - 2026-12-11
+
+- Add Potion of Demon Slaying to the consumables manager.
+
+## [1.2.0-beta.1] - 2026-12-11
+
+- Allow multiple independently tracked, positioned and locked consumables bars; existing configurations remain on bar 1.
+
 ## [1.2.0-beta] - 2026-12-10
 
 - Add optional Chocobo music for druid Travel Form or mounts, off by default, and a Travel Form shifting sound enabled by default for Skyborne.

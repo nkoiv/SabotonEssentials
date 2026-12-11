@@ -327,18 +327,27 @@ end
 assert(consumablesLauncher, "fallback options must provide a consumables launcher")
 consumablesLauncher.scripts.OnClick(consumablesLauncher)
 assert(module.moduleWindows.consumables:IsShown(), "consumables fallback page must open")
-local managerAction, giantCheck
+local managerAction, giantCheck, nextConsumablesSection
 local consumablesPage = module.moduleWindows.consumables
 local confirmationButton, unavailableCheck, battlegroundCheck
 for _, frame in ipairs(frames) do
     if frame.kind == "CheckButton" and frame.label == "Elixir of Greater Strength" then giantCheck = frame end
     if frame.parent == consumablesPage and frame.text == "Manage consumables..." then managerAction = frame end
     if frame.parent == consumablesPage and frame.text == "For flasks" then confirmationButton = frame end
-    if frame.parent == consumablesPage and frame.label == "Hide missing buffs when out of items" then unavailableCheck = frame end
-    if frame.parent == consumablesPage and frame.label == "Hide bar in battlegrounds" then battlegroundCheck = frame end
+    if frame.parent == consumablesPage and frame.label == "Hide unavailable items" then unavailableCheck = frame end
+    if frame.parent == consumablesPage and frame.label == "Hide in battlegrounds" then battlegroundCheck = frame end
+    if frame.parent == consumablesPage and frame.text == ">" then nextConsumablesSection = frame end
 end
 assert(not giantCheck and managerAction and confirmationButton and unavailableCheck and battlegroundCheck,
     "fallback page must expose the manager without rendering catalogue checkboxes")
+assert(managerAction.shown and not battlegroundCheck.shown and not unavailableCheck.shown,
+    "fallback consumables options must open on the bar management page")
+nextConsumablesSection.scripts.OnClick()
+assert(not managerAction.shown and battlegroundCheck.shown and not unavailableCheck.shown,
+    "shared visibility controls must have their own fallback page")
+nextConsumablesSection.scripts.OnClick()
+assert(not battlegroundCheck.shown and unavailableCheck.shown,
+    "shared behavior controls must have their own fallback page")
 local managerOpened = false
 addon.modules.consumables.ToggleEditor = function() managerOpened = true end
 managerAction.scripts.OnClick(managerAction)

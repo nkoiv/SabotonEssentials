@@ -1,10 +1,12 @@
 local _, addon = ...
 
 local Module = {}
-local enabled, locked, visibility, confirmation, hideUnavailable, hideBattlegrounds = true, true, "group", "flasks", false, true
+local enabled, visibility, confirmation, hideUnavailable, hideBattlegrounds = true, "group", "flasks", false, true
 local instanceVisibility = "always"
-local position, frame, events, ticker, positionPending
-local buttons, selected, reported = {}, {}, {}
+local bars = { { selected = {}, buttons = {}, locked = true } }
+local spareBars = {}
+local events, ticker
+local selected, reported = bars[1].selected, {}
 local pendingLayout = false
 local poisonEnabled, poisonLocked = false, true
 if type(UnitClass) == "function" then
@@ -100,6 +102,7 @@ local items = {
     { key = "cleric", label = "Greater Cleric's Elixir", item = 250333, aura = 1250926, section = "Offensive" },
     { key = "distilled_firewater", label = "Distilled Firewater", item = 246948, aura = 17038, section = "Offensive", sharedEffect = true },
     { key = "beast_slaying", label = "Potion of Beast Slaying", item = 250955, aura = 1252559, section = "Offensive" },
+    { key = "demon_slaying", label = "Potion of Demon Slaying", item = 9224, aura = 11406, section = "Offensive" },
     { key = "elemental_purging", label = "Potion of Elemental Purging", item = 250954, aura = 1252558, section = "Offensive" },
     { key = "major_frenzy", label = "Major Frenzy Potion", item = 250943, aura = 1251940, section = "Offensive" },
     { key = "major_spellblasting", label = "Major Spellblasting Potion", item = 250937, aura = 1251932, section = "Offensive" },
@@ -191,7 +194,7 @@ local categoryKeys = {
         wicked_smoothie = true,
     },
     Potions = {
-        beast_slaying = true, elemental_purging = true, major_frenzy = true, major_spellblasting = true,
+        beast_slaying = true, demon_slaying = true, elemental_purging = true, major_frenzy = true, major_spellblasting = true,
         major_menders = true, mighty_rage = true, stoneshield = true, magic_resistance = true,
         free_action = true, predatory_senses = true,
     },
@@ -314,8 +317,8 @@ local function weaponState(hand)
     return "active", remaining / 1000
 end
 
-local function shouldDisplay(entry, now)
-    if not enabled or not selected[entry.key] then return false end
+local function shouldDisplay(entry, now, selection)
+    if not enabled or not selection[entry.key] then return false end
     if not hideUnavailable then return true end
     local count, readable = itemCount(itemID(entry))
     if not readable or count > 0 then return true end
@@ -391,9 +394,11 @@ local function updateButton(button, now)
 end
 
 local function render(now)
-    if not frame or not enabled then return end
-    for _, button in pairs(buttons) do
-        if button.active then updateButton(button, now) end
+    if not enabled then return end
+    for _, bar in ipairs(bars) do
+        for _, button in pairs(bar.buttons) do
+            if button.active then updateButton(button, now) end
+        end
     end
 end
 
@@ -447,11 +452,13 @@ end
 local function update()
     local now = GetTime()
     if enabled and hideUnavailable and not combat() then
-        for _, entry in ipairs(items) do
-            local button = buttons[entry.key]
-            if shouldDisplay(entry, now) ~= (button and button.active == true or false) then
-                layout()
-                return
+        for _, bar in ipairs(bars) do
+            for _, entry in ipairs(items) do
+                local button = bar.buttons[entry.key]
+                if shouldDisplay(entry, now, bar.selected) ~= (button and button.active == true or false) then
+                    layout()
+                    return
+                end
             end
         end
     end
@@ -664,8 +671,8 @@ layoutPoisons = function()
     update()
 end
 
-local function makeButton(entry)
-    local button = CreateFrame("Button", nil, frame, "SecureActionButtonTemplate,SecureHandlerBaseTemplate")
+local function makeButton(bar, entry)
+    local button = CreateFrame("Button", nil, bar.frame, "SecureActionButtonTemplate,SecureHandlerBaseTemplate")
     button.entry = entry
     button:SetSize(38, 38)
     button:RegisterForClicks("LeftButtonDown", "LeftButtonUp")
@@ -728,25 +735,53 @@ local function makeButton(entry)
     ]]
     SecureHandlerWrapScript(button, "OnLeave", button, cancelConfirmation)
     SecureHandlerWrapScript(button, "OnHide", button, cancelConfirmation)
-    buttons[entry.key] = button
+    button:RegisterForDrag("LeftButton")
+    local startDragging = bar.frame.handle:GetScript("OnDragStart")
+    button:SetScript("OnDragStart", function(self)
+        if not combat() and (not bar.locked or (IsAltKeyDown and IsAltKeyDown())) then
+            self:SetAttribute("confirmArmed", false)
+        end
+        startDragging(self)
+    end)
+    button:SetScript("OnDragStop", bar.frame.handle:GetScript("OnDragStop"))
+    bar.buttons[entry.key] = button
     return button
 end
 
-local function initialize()
-    if frame then return end
-    frame = CreateFrame("Frame", "SabotonConsumablesFrame", UIParent)
-    Module.frame = frame
-    frame:SetPoint("CENTER", UIParent, "CENTER", position and position.x or 0, position and position.y or -160)
-    local handle = CreateFrame("Frame", nil, frame)
+local function createBar()
+    local bar = table.remove(spareBars) or { buttons = {} }
+    bar.selected, bar.locked, bar.position = {}, true, nil
+    bar.positionPending = bar.frame ~= nil
+    bars[#bars + 1] = bar
+    return bar
+end
+
+local function barPosition(bar, index)
+    if bar.position then return bar.position.x, bar.position.y end
+    local firstPosition = bars[1].position
+    return index > 1 and firstPosition and firstPosition.x or 0,
+        (index > 1 and firstPosition and firstPosition.y or -160) + (index - 1) * 80
+end
+
+local function initialize(bar, index)
+    if bar.frame then return end
+    bar.frame = CreateFrame("Frame", index == 1 and "SabotonConsumablesFrame" or nil, UIParent)
+    if index == 1 then
+        Module.frame = bar.frame
+    end
+    local x, y = barPosition(bar, index)
+    bar.frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+    local handle = CreateFrame("Frame", nil, bar.frame)
     handle:SetHeight(16)
-    handle:SetPoint("BOTTOMLEFT", frame, "TOPLEFT")
-    handle:SetPoint("BOTTOMRIGHT", frame, "TOPRIGHT")
+    handle:SetPoint("BOTTOMLEFT", bar.frame, "TOPLEFT")
+    handle:SetPoint("BOTTOMRIGHT", bar.frame, "TOPRIGHT")
     local text = handle:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
     text:SetPoint("CENTER")
-    text:SetText("Consumables (drag)")
-    frame.handle = handle
-    addon.TimerBars.MakeMovable(frame, function() return locked end,
-        function(x, y) position = { x = x, y = y } end, handle)
+    bar.handleText = text
+    bar.frame.handle = handle
+    addon.TimerBars.MakeMovable(bar.frame, function() return bar.locked end,
+        function(x, y) bar.position = { x = x, y = y } end, handle)
+    bar.frame:SetClampRectInsets(0, 0, 16, 0)
 end
 
 layout = function()
@@ -756,49 +791,59 @@ layout = function()
         return
     end
     pendingLayout = false
-    local total, normalTotal, displayed, now = 0, 0, {}, GetTime()
-    for _, entry in ipairs(items) do
-        if shouldDisplay(entry, now) then
-            displayed[entry.key] = true
-            total = total + 1
-            if not entry.protection then normalTotal = normalTotal + 1 end
+    local now = GetTime()
+    for index, bar in ipairs(bars) do
+        local total, normalTotal, displayed = 0, 0, {}
+        for _, entry in ipairs(items) do
+            if shouldDisplay(entry, now, bar.selected) then
+                displayed[entry.key] = true
+                total = total + 1
+                if not entry.protection then normalTotal = normalTotal + 1 end
+            end
+        end
+        if not bar.frame and enabled and (total > 0 or not bar.locked) then initialize(bar, index) end
+        if bar.frame then
+            bar.handleText:SetText(index == 1 and "Consumables (drag)" or "Consumables " .. index .. " (drag)")
+            if bar.positionPending then
+                local x, y = barPosition(bar, index)
+                bar.frame:ClearAllPoints()
+                bar.frame:SetPoint("CENTER", UIParent, "CENTER", x, y)
+                bar.positionPending = false
+            end
+            local normal, protection = 0, 0
+            for _, entry in ipairs(barItems) do
+                local button = bar.buttons[entry.key]
+                if displayed[entry.key] then
+                    button = button or makeButton(bar, entry)
+                    button.itemID = itemID(entry)
+                    button:SetAttribute("item", "item:" .. button.itemID)
+                    local needsConfirmation = confirmation == "all" or (confirmation == "flasks" and entry.flask)
+                    button:SetAttribute("confirmRequired", needsConfirmation and true or false)
+                    button:SetAttribute("confirmArmed", false)
+                    button:SetAttribute("type1", needsConfirmation and "" or "item")
+                    button.active = true
+                    button:ClearAllPoints()
+                    local itemIndex
+                    if entry.protection then itemIndex = protection protection = protection + 1
+                    else itemIndex = normal normal = normal + 1 end
+                    local row = math.floor(itemIndex / 12)
+                    local offset = entry.protection and (math.ceil(normalTotal / 12) * 55) or 0
+                    button:SetPoint("TOPLEFT", bar.frame, "TOPLEFT", (itemIndex % 12) * 42, -row * 55 - offset)
+                    button:Show()
+                elseif button then
+                    button.active = false
+                    button:Hide()
+                end
+            end
+            local rows = math.ceil(normal / 12) + math.ceil(protection / 12)
+            bar.frame:SetSize(math.max(1, math.min(12, math.max(normal, protection))) * 42, math.max(1, rows) * 55)
+            addon.TimerBars.RefreshMovable(bar.frame.handle)
+            bar.frame.handle:SetShown(not bar.locked)
+            bar.frame:SetShown(enabled and (total > 0 or not bar.locked)
+                and (not hideBattlegrounds or not inBattleground())
+                and (not bar.locked or (showForGroup() and showForInstance())))
         end
     end
-    if not frame and enabled and (total > 0 or not locked) then initialize() end
-    if not frame then return end
-    if positionPending and position then
-        frame:ClearAllPoints()
-        frame:SetPoint("CENTER", UIParent, "CENTER", position.x, position.y)
-        positionPending = false
-    end
-    local normal, protection = 0, 0
-    for _, entry in ipairs(barItems) do
-        local button = buttons[entry.key]
-        if displayed[entry.key] then
-            button = button or makeButton(entry)
-            button.itemID = itemID(entry)
-            button:SetAttribute("item", "item:" .. button.itemID)
-            local needsConfirmation = confirmation == "all" or (confirmation == "flasks" and entry.flask)
-            button:SetAttribute("confirmRequired", needsConfirmation and true or false)
-            button:SetAttribute("confirmArmed", false)
-            button:SetAttribute("type1", needsConfirmation and "" or "item")
-            button.active = true
-            button:ClearAllPoints()
-            local index
-            if entry.protection then index = protection protection = protection + 1
-            else index = normal normal = normal + 1 end
-            local row = math.floor(index / 12)
-            local offset = entry.protection and (math.ceil(normalTotal / 12) * 55) or 0
-            button:SetPoint("TOPLEFT", frame, "TOPLEFT", (index % 12) * 42, -row * 55 - offset)
-            button:Show()
-        elseif button then button.active = false button:Hide() end
-    end
-    local rows = math.ceil(normal / 12) + math.ceil(protection / 12)
-    frame:SetSize(math.max(1, math.min(12, math.max(normal, protection))) * 42, math.max(1, rows) * 55)
-    addon.TimerBars.RefreshMovable(frame.handle)
-    frame.handle:SetShown(not locked)
-    frame:SetShown(enabled and (total > 0 or not locked) and (not hideBattlegrounds or not inBattleground())
-        and (not locked or (showForGroup() and showForInstance())))
     render(now)
 end
 
@@ -844,7 +889,8 @@ function Module:OnEnable()
         elseif event ~= "UNIT_AURA" or (not secret(unit) and unit == "player") then
             update()
         end
-        if event == "BAG_UPDATE_DELAYED" and Module.editor and Module.editor:IsShown() then
+        if (event == "BAG_UPDATE_DELAYED" or event == "PLAYER_REGEN_ENABLED" or event == "PLAYER_REGEN_DISABLED")
+            and Module.editor and Module.editor:IsShown() then
             Module.editor:Refresh()
         end
         if event == "BAG_UPDATE_DELAYED" and Module.poisonEditor and Module.poisonEditor:IsShown() then
@@ -857,22 +903,29 @@ function Module:FinishRestore()
     refreshRuntime()
 end
 
-local function setSelection(entry, value)
+local function setSelection(entry, value, barIndex)
     if type(value) ~= "boolean" then notify("invalid consumable selection") return end
-    selected[entry.key] = value
-    if entry.key:match("^poison_") then layoutPoisons() else layout() end
+    if entry.key:match("^poison_") then
+        selected[entry.key] = value
+        layoutPoisons()
+    else
+        local bar = bars[barIndex or 1]
+        if not bar then notify("invalid consumables bar") return end
+        bar.selected[entry.key] = value
+        layout()
+    end
     if Module.editor and Module.editor:IsShown() then Module.editor:Refresh() end
     if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
 end
 
 function Module:GetOptionsSchema()
     local options = {
-        { type = "checkbox", key = "enabled", label = "Show consumables bar", section = "General", default = true,
+        { type = "checkbox", key = "enabled", label = "Show consumable bars", section = "Bars", default = true,
           get = function() return enabled end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid display setting") return end
               enabled = v refreshRuntime()
           end },
-        { type = "dropdown", key = "visibility", label = "Show bar when", section = "General",
+        { type = "dropdown", key = "visibility", label = "Show bars when", section = "Visibility",
           default = "group", choices = visibilityChoices, allowWhenDisabled = true,
           get = function() return visibility end, set = function(v)
               for _, choice in ipairs(visibilityChoices) do
@@ -880,7 +933,7 @@ function Module:GetOptionsSchema()
               end
               notify("invalid visibility mode")
           end },
-        { type = "dropdown", key = "instanceVisibility", label = "Show bar by location", section = "General",
+        { type = "dropdown", key = "instanceVisibility", label = "Show bars by location", section = "Visibility",
           default = "always", choices = instanceVisibilityChoices, allowWhenDisabled = true,
           get = function() return instanceVisibility end, set = function(v)
               for _, choice in ipairs(instanceVisibilityChoices) do
@@ -888,17 +941,17 @@ function Module:GetOptionsSchema()
               end
               notify("invalid instance visibility mode")
           end, tooltip = "Combines with the group setting. Unlocking the bar temporarily bypasses both filters; battleground hiding still applies." },
-        { type = "checkbox", key = "hideBattlegrounds", label = "Hide bar in battlegrounds", section = "General",
+        { type = "checkbox", key = "hideBattlegrounds", label = "Hide in battlegrounds", section = "Visibility",
           default = true, allowWhenDisabled = true, get = function() return hideBattlegrounds end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid battleground visibility setting") return end
               hideBattlegrounds = v layout()
           end, tooltip = "Hide the bar and its drag handle in battlegrounds. Changes in combat apply afterwards." },
-        { type = "checkbox", key = "locked", label = "Lock bar position", section = "General", default = true,
-          allowWhenDisabled = true, get = function() return locked end, set = function(v)
+        { type = "checkbox", key = "locked", label = "Lock bar 1 position", section = "Bars", default = true, hidden = true,
+          allowWhenDisabled = true, get = function() return bars[1].locked end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid lock setting") return end
-              locked = v layout()
-          end, tooltip = "Unlock to show a draggable handle, even while solo. Move out of combat." },
-        { type = "dropdown", key = "confirmation", label = "Confirmation click needed", section = "General",
+              bars[1].locked = v layout()
+          end, tooltip = "Unlock bar 1 to show its draggable handle. Use Manage consumables to unlock other bars. Move out of combat." },
+        { type = "dropdown", key = "confirmation", label = "Confirmation click", section = "Behavior",
           default = "flasks", choices = confirmationChoices, allowWhenDisabled = true,
           get = function() return confirmation end, set = function(v)
               for _, choice in ipairs(confirmationChoices) do
@@ -906,37 +959,37 @@ function Module:GetOptionsSchema()
               end
               notify("invalid confirmation setting")
           end, tooltip = "Click the same icon twice to use it. Moving away cancels confirmation; changes in combat apply afterwards." },
-        { type = "checkbox", key = "hideUnavailable", label = "Hide missing buffs when out of items", section = "General",
+        { type = "checkbox", key = "hideUnavailable", label = "Hide unavailable items", section = "Behavior",
           default = false, allowWhenDisabled = true, get = function() return hideUnavailable end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid unavailable-item setting") return end
               hideUnavailable = v layout()
           end, tooltip = "Hide only when the buff is missing and the item count is zero. Active or unknown buffs remain visible. Changes to protected buttons wait until combat ends." },
-        { type = "checkbox", key = "poisonEnabled", label = "Show poisons bar", section = "General",
+        { type = "checkbox", key = "poisonEnabled", label = "Show poisons bar", section = "Poisons",
           default = poisonDefault, allowWhenDisabled = true, get = function() return poisonEnabled end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid poisons display setting") return end
               poisonEnabled = v refreshRuntime()
           end, tooltip = "Enabled by default for rogues. The poisons bar is independent of the consumables bar." },
-        { type = "checkbox", key = "poisonLocked", label = "Lock poisons bar position", section = "General",
+        { type = "checkbox", key = "poisonLocked", label = "Lock poisons bar", section = "Poisons",
           default = true, allowWhenDisabled = true, get = function() return poisonLocked end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid poisons lock setting") return end
               poisonLocked = v layoutPoisons()
           end, tooltip = "Unlock to move the poisons bar out of combat." },
-        { type = "checkbox", key = "showPoisonRanks", label = "Show all poison ranks in manager", section = "General",
+        { type = "checkbox", key = "showPoisonRanks", label = "Show all poison ranks in manager", section = "Poisons",
           default = false, allowWhenDisabled = true, hidden = true, get = function() return showPoisonRanks end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid poison rank display setting") return end
               showPoisonRanks = v
               if Module.poisonEditor and Module.poisonEditor:IsShown() then Module.poisonEditor:Refresh() end
           end },
-        { type = "dropdown", key = "mainItem", label = "Main-hand application item", section = "Utility",
+        { type = "dropdown", key = "mainItem", label = "Main-hand item", section = "Weapons",
           default = "20749", choices = weaponChoices, allowWhenDisabled = true,
           get = function() return weaponItems.main end, set = function(v) Module:SetWeaponItem("main", v) end },
-        { type = "dropdown", key = "offItem", label = "Off-hand application item", section = "Utility",
+        { type = "dropdown", key = "offItem", label = "Off-hand item", section = "Weapons",
           default = "20749", choices = weaponChoices, allowWhenDisabled = true,
           get = function() return weaponItems.off end, set = function(v) Module:SetWeaponItem("off", v) end },
     }
     for _, entry in ipairs(items) do
         options[#options + 1] = {
-            type = "checkbox", key = entry.key, label = entry.label, section = "General",
+            type = "checkbox", key = entry.key, label = entry.label, section = "Bars",
             default = false, allowWhenDisabled = true, hidden = true,
             get = function() return selected[entry.key] == true end,
             set = function(v) setSelection(entry, v) end,
@@ -947,18 +1000,18 @@ function Module:GetOptionsSchema()
     end
     for _, entry in ipairs(poisonEntries) do
         options[#options + 1] = {
-            type = "checkbox", key = entry.key, label = entry.label, section = "General",
+            type = "checkbox", key = entry.key, label = entry.label, section = "Poisons",
             default = false, allowWhenDisabled = true, hidden = true,
             get = function() return selected[entry.key] == true end,
             set = function(v) setSelection(entry, v) end,
         }
     end
     return { name = "Consumables", enabledKey = "enabled", options = options,
-        action = { label = "Tracked consumables", button = "Manage consumables...", run = function() Module:ToggleEditor() end,
-            tooltip = "Search and select the consumables shown on the bar." },
-        actions = { { label = "Tracked poisons", button = "Manage poisons...", run = function() Module:ToggleEditor(true) end,
-            tooltip = "Search and select the poisons shown on the separate bar." } },
-        description = "Select consumables with Manage consumables. Click a bar icon to use its item. Yellow means missing, red means missing with none in bags, green means active, and blue or ? means unknown." }
+        fallbackSections = true, fallbackGroups = { "Bars", "Visibility", "Behavior", "Poisons", "Weapons" },
+        action = { section = "Bars", label = "Consumable bars", button = "Manage consumables...", run = function() Module:ToggleEditor() end,
+            tooltip = "Manage bars and tracked items. Borders: green active, yellow missing, red missing and out of stock, blue or ? unknown." },
+        actions = { { section = "Poisons", label = "Tracked poisons", button = "Manage poisons...", run = function() Module:ToggleEditor(true) end,
+            tooltip = "Search and select the poisons shown on the separate bar." } } }
 end
 
 function Module:SetWeaponItem(hand, value)
@@ -985,21 +1038,83 @@ function Module:CreateEditor(isPoison)
     panel:SetPoint("CENTER")
     panel:SetFrameStrata("DIALOG")
     panel:SetClampedToScreen(true)
-    panel:SetBackdrop({ bgFile = "Interface\\DialogFrame\\UI-DialogBox-Background",
+    panel:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
         edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24,
         insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+    panel:SetBackdropColor(0.06, 0.05, 0.04, 1)
     panel:EnableMouse(true)
     local close = CreateFrame("Button", nil, panel, "UIPanelCloseButton")
     close:SetPoint("TOPRIGHT", -4, -4)
     local title = panel:CreateFontString(nil, "OVERLAY", "GameFontNormalLarge")
     title:SetPoint("TOPLEFT", 20, -20)
     title:SetText(isPoison and "Manage poisons" or "Manage consumables")
+    if not isPoison then
+        panel.activeBar = 1
+        panel.barPrevious = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        panel.barPrevious:SetSize(42, 24)
+        panel.barPrevious:SetPoint("TOPLEFT", 20, -48)
+        panel.barPrevious:SetText("<")
+        panel.barPrevious:SetScript("OnClick", function()
+            panel.confirmRemove:Hide()
+            panel.activeBar = math.max(1, panel.activeBar - 1)
+            panel:Refresh()
+        end)
+        panel.barLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        panel.barLabel:SetPoint("TOPLEFT", 70, -53)
+        panel.barLabel:SetWidth(110)
+        panel.barNext = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        panel.barNext:SetSize(42, 24)
+        panel.barNext:SetPoint("TOPLEFT", 182, -48)
+        panel.barNext:SetText(">")
+        panel.barNext:SetScript("OnClick", function()
+            panel.confirmRemove:Hide()
+            panel.activeBar = math.min(#bars, panel.activeBar + 1)
+            panel:Refresh()
+        end)
+        panel.barLock = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
+        panel.barLock:SetSize(24, 24)
+        panel.barLock:SetPoint("TOPLEFT", 250, -48)
+        local lockLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        lockLabel:SetPoint("LEFT", panel.barLock, "RIGHT", 3, 0)
+        lockLabel:SetText("Lock selected bar")
+        panel.barLock:SetScript("OnClick", function(self)
+            local bar = bars[panel.activeBar]
+            bar.locked = self:GetChecked() == true
+            layout()
+            addon.SaveSettings()
+            panel:Refresh()
+        end)
+        panel.barAdd = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        panel.barAdd:SetSize(80, 24)
+        panel.barAdd:SetPoint("TOPRIGHT", -110, -48)
+        panel.barAdd:SetText("Add")
+        panel.barAdd:SetScript("OnClick", function()
+            panel.confirmRemove:Hide()
+            createBar()
+            panel.activeBar = #bars
+            layout()
+            panel:Refresh()
+            addon.SaveSettings()
+        end)
+        panel.barRemove = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        panel.barRemove:SetSize(80, 24)
+        panel.barRemove:SetPoint("TOPRIGHT", -20, -48)
+        panel.barRemove:SetText("Remove")
+        panel.barRemove:SetScript("OnClick", function()
+            if combat() then notify("bars cannot be removed in combat") return end
+            if panel.activeBar == 1 then notify("bar 1 cannot be removed") return end
+            panel.confirmRemove.bar = bars[panel.activeBar]
+            panel.confirmRemove.message:SetText("Remove bar " .. panel.activeBar .. " and its tracked selections?")
+            panel.confirmRemove:Show()
+        end)
+    end
+    local searchY = isPoison and -55 or -82
     local searchLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    searchLabel:SetPoint("TOPLEFT", 20, -55)
+    searchLabel:SetPoint("TOPLEFT", 20, searchY)
     searchLabel:SetText("Search")
     panel.search = CreateFrame("EditBox", nil, panel, "InputBoxTemplate")
     panel.search:SetSize(470, 24)
-    panel.search:SetPoint("TOPLEFT", 95, -50)
+    panel.search:SetPoint("TOPLEFT", 95, searchY + 5)
     panel.search:SetAutoFocus(false)
     panel.search:SetText("")
     panel.search:SetScript("OnTextChanged", function()
@@ -1022,12 +1137,38 @@ function Module:CreateEditor(isPoison)
         end)
         group[text] = b
     end
+    local filterY = isPoison and -82 or -108
     for index, name in ipairs({ "All", "Tracked", "In bags" }) do
-        filterButton(name, 20 + (index - 1) * 95, -82, 90, panel.viewButtons, "view")
+        filterButton(name, 20 + (index - 1) * 95, filterY, 90, panel.viewButtons, "view")
+    end
+    panel.clearFilters = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+    panel.clearFilters:SetSize(115, 24)
+    panel.clearFilters:SetPoint("TOPRIGHT", -20, filterY)
+    panel.clearFilters:SetText("Clear filters")
+    panel.clearFilters:SetScript("OnClick", function()
+        panel.view, panel.category = "All", "All"
+        panel.search:SetText("")
+        panel.scroll:SetVerticalScroll(0)
+        panel:Refresh()
+    end)
+    if not isPoison then
+        panel.barReset = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        panel.barReset:SetSize(110, 24)
+        panel.barReset:SetPoint("TOPRIGHT", -145, filterY)
+        panel.barReset:SetText("Reset position")
+        panel.barReset:SetScript("OnClick", function()
+            if combat() then notify("bar positions cannot be reset in combat") return end
+            local bar = bars[panel.activeBar]
+            bar.position = { x = 0, y = -160 }
+            bar.positionPending = true
+            layout()
+            addon.SaveSettings()
+            panel:Refresh()
+        end)
     end
     if not isPoison then
         for index, name in ipairs({ "All", "Flasks", "Elixirs", "Food", "Drinks", "Potions", "Weapons", "Other" }) do
-            filterButton(name, 20 + (index - 1) * 73, -112, 69, panel.categoryButtons, "category")
+            filterButton(name, 20 + (index - 1) * 73, -138, 69, panel.categoryButtons, "category")
         end
     else
         panel.showRanks = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
@@ -1044,18 +1185,22 @@ function Module:CreateEditor(isPoison)
     end
 
     panel.scroll = CreateFrame("ScrollFrame", isPoison and "SabotonPoisonsEditorScrollFrame" or "SabotonConsumablesEditorScrollFrame", panel, "UIPanelScrollFrameTemplate")
-    panel.scroll:SetPoint("TOPLEFT", 20, -145)
-    panel.scroll:SetSize(555, 355)
+    panel.scroll:SetPoint("TOPLEFT", 20, isPoison and -145 or -171)
+    panel.scroll:SetSize(555, isPoison and 355 or 329)
     panel.content = CreateFrame("Frame", nil, panel.scroll)
     panel.content:SetSize(545, 1)
     panel.scroll:SetScrollChild(panel.content)
     panel.empty = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     panel.empty:SetPoint("TOP", 0, -180)
-    panel.empty:SetText(isPoison and "No poisons match these filters." or "No consumables match these filters.")
+    panel.empty:SetText("No matches. Use Clear filters to see all items.")
     local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    hint:SetPoint("BOTTOMLEFT", 20, 20)
+    hint:SetPoint("BOTTOMLEFT", 20, isPoison and 20 or 32)
     hint:SetText(isPoison and "Automatic families and individual ranks can be tracked independently."
         or "Click a row to track or untrack. Items in bags appear first.")
+    if not isPoison then
+        panel.movementHint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        panel.movementHint:SetPoint("BOTTOMLEFT", 20, 15)
+    end
     panel.rows = {}
     for _, entry in ipairs(isPoison and poisonEntries or items) do
         local row = CreateFrame("Button", nil, panel.content)
@@ -1075,7 +1220,10 @@ function Module:CreateEditor(isPoison)
         row.tracked = row:CreateFontString(nil, "OVERLAY", "GameFontNormal")
         row.tracked:SetPoint("RIGHT", -8, 0)
         row:SetScript("OnClick", function()
-            setSelection(entry, not selected[entry.key])
+            local tracking
+            if isPoison then tracking = selected[entry.key]
+            else tracking = bars[panel.activeBar].selected[entry.key] end
+            setSelection(entry, not tracking, panel.activeBar)
             addon.SaveSettings()
         end)
         row:SetScript("OnEnter", function(self)
@@ -1090,15 +1238,66 @@ function Module:CreateEditor(isPoison)
             elseif entry.sharedEffect then
                 GameTooltip:AddLine("Other items can share this buff, including different strengths.", 1, 0.82, 0, true)
             end
-            GameTooltip:AddLine("Click to " .. (selected[entry.key] and "stop tracking." or "track."), 1, 1, 1, true)
+            local tracking
+            if isPoison then tracking = selected[entry.key]
+            else tracking = bars[panel.activeBar].selected[entry.key] end
+            GameTooltip:AddLine("Click to " .. (tracking and "stop tracking." or "track."), 1, 1, 1, true)
             GameTooltip:Show()
         end)
         row:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
         panel.rows[#panel.rows + 1] = row
     end
 
+    if not isPoison then
+        local confirm = CreateFrame("Frame", nil, panel, "BackdropTemplate")
+        confirm:SetSize(360, 120)
+        confirm:SetPoint("CENTER")
+        confirm:SetFrameLevel(panel:GetFrameLevel() + 20)
+        confirm:SetBackdrop({ bgFile = "Interface\\Buttons\\WHITE8X8",
+            edgeFile = "Interface\\DialogFrame\\UI-DialogBox-Border", edgeSize = 24,
+            insets = { left = 6, right = 6, top = 6, bottom = 6 } })
+        confirm:SetBackdropColor(0.06, 0.05, 0.04, 1)
+        confirm:EnableMouse(true)
+        confirm.message = confirm:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+        confirm.message:SetPoint("TOP", 0, -22)
+        confirm.message:SetWidth(320)
+        local remove = CreateFrame("Button", nil, confirm, "UIPanelButtonTemplate")
+        remove:SetSize(110, 24)
+        remove:SetPoint("BOTTOMLEFT", 55, 20)
+        remove:SetText("Remove")
+        confirm.remove = remove
+        local cancel = CreateFrame("Button", nil, confirm, "UIPanelButtonTemplate")
+        cancel:SetSize(110, 24)
+        cancel:SetPoint("BOTTOMRIGHT", -55, 20)
+        cancel:SetText("Cancel")
+        confirm.cancel = cancel
+        cancel:SetScript("OnClick", function() confirm:Hide() end)
+        remove:SetScript("OnClick", function()
+            if combat() then notify("bars cannot be removed in combat") return end
+            local index
+            for i = 2, #bars do if bars[i] == confirm.bar then index = i break end end
+            if not index then notify("selected bar is no longer available") confirm:Hide() return end
+            local bar = table.remove(bars, index)
+            for _, button in pairs(bar.buttons) do button.active = false end
+            bar.locked = true
+            if bar.frame then
+                bar.frame:Hide()
+                addon.TimerBars.RefreshMovable(bar.frame.handle)
+            end
+            spareBars[#spareBars + 1] = bar
+            panel.activeBar = math.min(panel.activeBar, #bars)
+            confirm:Hide()
+            layout()
+            panel:Refresh()
+            addon.SaveSettings()
+        end)
+        confirm:Hide()
+        panel.confirmRemove = confirm
+    end
+
     function panel:Refresh()
         local query = self.search:GetText():lower()
+        local selection = isPoison and selected or bars[self.activeBar].selected
         local matches = {}
         for _, row in ipairs(self.rows) do
             local entry, label = row.entry, itemLabel(row.entry)
@@ -1108,7 +1307,7 @@ function Module:CreateEditor(isPoison)
             local owned = readable and count > 0
             row:Hide()
             if (not isPoison or entry.ranks or showPoisonRanks)
-                and (self.view == "All" or (self.view == "Tracked" and selected[entry.key])
+                and (self.view == "All" or (self.view == "Tracked" and selection[entry.key])
                 or (self.view == "In bags" and owned))
                 and (self.category == "All" or category(entry) == self.category)
                 and label:lower():find(query, 1, true) then
@@ -1130,28 +1329,63 @@ function Module:CreateEditor(isPoison)
             row.icon:SetTexture(texture or 134400)
             row.name:SetText(match.label .. (entry.ranks and " (automatic)" or ""))
             row.count:SetText("Bags: " .. (match.readable and tostring(match.count) or "?"))
-            row.tracked:SetText(selected[entry.key] and "Tracked" or "+ Track")
+            row.tracked:SetText(selection[entry.key] and "[x] Tracked" or "[ ] Track")
             row:Show()
         end
         local height = math.max(1, #matches * 36)
         self.content:SetHeight(height)
         self.empty:SetShown(#matches == 0)
-        if self.scroll:GetVerticalScroll() > math.max(0, height - 355) then
-            self.scroll:SetVerticalScroll(math.max(0, height - 355))
+        local maxScroll = math.max(0, height - (isPoison and 355 or 329))
+        if self.scroll:GetVerticalScroll() > maxScroll then
+            self.scroll:SetVerticalScroll(maxScroll)
         end
-        for name, button in pairs(self.viewButtons) do button:SetEnabled(name ~= self.view) end
-        for name, button in pairs(self.categoryButtons) do button:SetEnabled(name ~= self.category) end
+        for name, button in pairs(self.viewButtons) do
+            button:SetText(name == self.view and ("[" .. name .. "]") or name)
+        end
+        for name, button in pairs(self.categoryButtons) do
+            button:SetText(name == self.category and ("[" .. name .. "]") or name)
+        end
         if self.showRanks then self.showRanks:SetChecked(showPoisonRanks) end
+        if self.barLabel then
+            self.barLabel:SetText("Bar " .. self.activeBar .. " of " .. #bars)
+            self.barPrevious:SetEnabled(self.activeBar > 1)
+            self.barNext:SetEnabled(self.activeBar < #bars)
+            self.barLock:SetChecked(bars[self.activeBar].locked)
+            self.barRemove:SetEnabled(self.activeBar > 1 and not combat())
+            self.barReset:SetEnabled(not combat())
+            self.movementHint:SetText(combat() and "Bar changes apply after combat; reset and removal are unavailable."
+                or "Drag an unlocked bar by its handle or icons; Alt-drag while locked.")
+        end
     end
     panel:Hide()
-    panel:SetScript("OnShow", function() panel:Refresh() end)
+    panel:SetScript("OnShow", function()
+        if panel.confirmRemove then panel.confirmRemove:Hide() end
+        panel:Refresh()
+    end)
     return panel
 end
 
 function Module:GetPersistentState()
     local ranks = {}
     for key, value in pairs(poisonRanks) do ranks[key] = value end
-    return { position = position, poisonPosition = poisonPosition, poisonRanks = ranks }
+    local savedBars = {}
+    for index, bar in ipairs(bars) do
+        local selection = {}
+        for key, value in pairs(bar.selected) do
+            if value == true then selection[key] = true end
+        end
+        savedBars[index] = {
+            position = bar.position and { x = bar.position.x, y = bar.position.y } or nil,
+            locked = bar.locked,
+            selected = selection,
+        }
+    end
+    return {
+        position = bars[1].position and { x = bars[1].position.x, y = bars[1].position.y } or nil,
+        bars = savedBars,
+        poisonPosition = poisonPosition,
+        poisonRanks = ranks,
+    }
 end
 
 function Module:LoadPersistentState(state)
@@ -1172,13 +1406,35 @@ function Module:LoadPersistentState(state)
             or math.abs(x) > 10000 or math.abs(y) > 10000 then return nil end
         return { x = x, y = y }
     end
+    if type(state.bars) == "table" then
+        for index, savedBar in ipairs(state.bars) do
+            if type(savedBar) == "table" then
+                while #bars < index do createBar() end
+                local bar = bars[index]
+                if type(savedBar.locked) == "boolean" then bar.locked = savedBar.locked end
+                if type(savedBar.selected) == "table" then
+                    for _, entry in ipairs(items) do
+                        local value = savedBar.selected[entry.key]
+                        bar.selected[entry.key] = type(value) == "boolean" and value or nil
+                    end
+                end
+                bar.position = validPosition(savedBar.position) or bar.position
+            end
+        end
+    end
     local oldPosition, newPoisonPosition = validPosition(state.position), validPosition(state.poisonPosition)
-    if oldPosition then
-        position, positionPending = oldPosition, true
-        if frame and not combat() then
-            frame:ClearAllPoints()
-            frame:SetPoint("CENTER", UIParent, "CENTER", position.x, position.y)
-            positionPending = false
+    if oldPosition then bars[1].position = oldPosition
+    elseif type(state.bars) == "table" and type(state.bars[1]) == "table" then
+        bars[1].position = validPosition(state.bars[1].position) or bars[1].position
+    end
+    for _, bar in ipairs(bars) do
+        if bar.position then
+            bar.positionPending = true
+            if bar.frame and not combat() then
+                bar.frame:ClearAllPoints()
+                bar.frame:SetPoint("CENTER", UIParent, "CENTER", bar.position.x, bar.position.y)
+                bar.positionPending = false
+            end
         end
     end
     if newPoisonPosition then

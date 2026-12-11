@@ -117,20 +117,39 @@ defaults, commands, limitations and the full release procedure.
       Disable the option and verify normal visibility in a battleground, then
       reload and relog to check the per-character setting. Check transitions and
       option changes in combat apply after combat ends; arenas remain unaffected.
-- [ ] On two characters, change tracked items, visibility, weapon items and bar
-      position independently. Reload and relog each character to verify their
+- [ ] On two characters, change tracked items, visibility, weapon items and all
+      bar positions independently. Reload and relog each character to verify their
       own settings return. For an existing installation, verify each character
       initially inherits the old account-wide settings, including when the
       module is disabled, then keeps subsequent changes separate.
 - [ ] Open Manage consumables from native and fallback options. Check search,
-      all category buttons and All/Tracked/In bags filters, scrolling and
+      the opaque background, selected filter states, Clear filters, all category
+      buttons and All/Tracked/In bags filters, scrolling and
       tooltips; owned items should be highlighted and sorted first. Move items
       into and out of bags while the manager is open, change a weapon item,
       and verify counts, ordering and search results refresh. Select and
       deselect rows, including during combat, and check persistence after reload.
+- [ ] With an existing configuration, verify its old selection and position
+      remain on bar 1. Add bars, track the same item on different bars, and
+      confirm selections are independent. Check new bars start offset, then use
+      the manager's selected-bar lock to unlock and move each bar separately,
+      lock them independently, and verify shared group/location/battleground
+      visibility. Check selections, locks and positions after reload and relog;
+      the separate Poisons bar should remain unchanged.
+- [ ] Drag an unlocked bar from its icons and Alt-drag a locked bar, including
+      at screen edges. Confirm dragging never uses an item, normal and
+      confirmation clicks still work, combat prevents movement, and Reset
+      position recovers an off-screen bar without changing other bars.
+- [ ] Cancel and confirm removal of an extra bar, including one between two
+      others. Check bar 1 cannot be removed, later bars retain their settings,
+      removal is unavailable during combat, and removed bars stay gone on reload.
+- [ ] Check the grouped native and paged fallback settings, manager launchers,
+      shortened labels and unlocked-bar guidance at different UI scales.
 - [ ] Check the Drinks filter and each Rumsey Rum and Gordok Green Grog item:
       confirm item use, buff detection and expiration, including how the drinks
       interact with one another and food buffs on Forever.
+- [ ] Check Potion of Demon Slaying and Potion of Beast Slaying in the Potions
+      filter: verify item use, their respective buffs and expiration in Forever.
 - [ ] Select several elixirs, flasks, foods and protection potions individually.
       Verify their Forever item IDs, buff IDs, icons, bag counts, active and
       missing states, timers, expiration and early shield depletion. Include

@@ -102,13 +102,15 @@ for _, name in ipairs({ "Extra Attack", "Tank Helper" }) do
 end
 assert(table.concat(categoryOrder, ",") == "Modules,AutoGhetto,Chat Tabs,Consumables,Extra Attack,Gathering Timer,Lava Swim,Mob Spawn Timer,Party Cooldowns (beta),Spy Enhancement,Squeaky Toy,Tank Helper,Tank Target",
     "module categories must have a stable order")
-local consumablesOpened = false
+local consumablesOpened, managerIndex, visibilityIndex = false, nil, nil
 addon.modules.consumables.ToggleEditor = function() consumablesOpened = true end
-for _, row in ipairs(categories.Consumables.rows) do
-    if row.data.buttonText == "Manage consumables..." then row.data.buttonClick() end
+for index, row in ipairs(categories.Consumables.rows) do
+    if row.data.buttonText == "Manage consumables..." then managerIndex = index row.data.buttonClick() end
+    if row.data.setting and row.data.setting.key == "SABOTONESSENTIALS_CONSUMABLES_VISIBILITY" then visibilityIndex = index end
 end
-assert(consumablesOpened and not controls.SABOTONESSENTIALS_CONSUMABLES_GIANTS,
-    "native settings must open the manager without rendering item checkboxes")
+assert(consumablesOpened and managerIndex and visibilityIndex and managerIndex < visibilityIndex
+    and not controls.SABOTONESSENTIALS_CONSUMABLES_GIANTS and not controls.SABOTONESSENTIALS_CONSUMABLES_LOCKED,
+    "native settings must put the manager before shared settings without exposing legacy item or bar-one controls")
 local chatModuleSwitch = categories["Chat Tabs"].rows[1].data.setting
 assert(chatModuleSwitch.key == "SABOTONESSENTIALS_MODULES_CHATTABS"
     and chatModuleSwitch.label == "Enable Chat Tabs module (reload required)"
