@@ -1,5 +1,9 @@
 # Saboton Essentials - Changelog
 
+## [1.2.5] - 2026-12-26
+
+- Carry forward the 1.2.3-beta.2 snapshot, including the chat scrollbar drag fix.
+
 ## [1.2.3-beta.2] - 2026-12-26
 
 - Prevent chat-button hiding from disabling scrolling controls during a scrollbar drag, which could leave chat scrolling after mouse release.
