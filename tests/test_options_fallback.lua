@@ -20,7 +20,7 @@ function CreateFrame(kind, name, parent, ...)
     function frame:SetHeight(...) end
     function frame:SetHitRectInsets(...) end
     function frame:SetClampedToScreen(...) end
-    function frame:SetEnabled(...) end
+    function frame:SetEnabled(value) self.enabled = value end
     function frame:SetPoint(...) self.point = { ... } end
     function frame:SetFrameStrata(...) end
     function frame:SetBackdrop(...) end
@@ -362,4 +362,27 @@ confirmationButton.scripts.OnClick(confirmationButton)
 assert(confirmationButton.text == "For all consumables", "fallback confirmation mode must be selectable")
 confirmationButton.scripts.OnClick(confirmationButton)
 assert(confirmationButton.text == "Never", "fallback confirmation mode must cycle through all choices")
+assert(loadfile("src/Modules/ExtraAttack.lua"))("SabotonEssentials", addon)
+local extraLauncher
+for _, frame in ipairs(frames) do
+    if frame.text == "Extra Attack: options" then extraLauncher = frame end
+end
+assert(extraLauncher, "fallback options must provide an Extra Attack launcher")
+extraLauncher.scripts.OnClick(extraLauncher)
+local extraPage = module.moduleWindows.extraattack
+local nextExtraSection, yellCheck, yellInput
+for _, frame in ipairs(frames) do
+    if frame.parent == extraPage and frame.text == ">" then nextExtraSection = frame end
+    if frame.parent == extraPage and frame.label == "Yell on extra attack bursts" then yellCheck = frame end
+    if frame.parent == extraPage and frame.kind == "EditBox" and frame.text == "Extra attack!" then yellInput = frame end
+end
+assert(nextExtraSection and yellCheck and yellInput and not yellCheck.shown and not yellInput.enabled)
+for _ = 1, 3 do nextExtraSection.scripts.OnClick() end
+assert(yellCheck.shown and yellInput.shown, "the yell controls must be reachable on their fallback page")
+yellCheck:SetChecked(true)
+yellCheck.scripts.OnClick(yellCheck)
+assert(yellInput.enabled, "enabling yells must enable the fallback message input")
+yellInput:SetText("Windfury!")
+yellInput.scripts.OnEnterPressed(yellInput)
+assert(yellInput:GetText() == "Windfury!", "the fallback message must be saved on Enter")
 print("Fallback options tests passed")

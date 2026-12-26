@@ -148,6 +148,7 @@ assert(specs.visibility.get() == "group" and not specs.giants.get() and not modu
     "defaults must not display unselected consumables")
 assert(specs.instanceVisibility.get() == "always", "location filtering must default to always")
 assert(specs.hideBattlegrounds.get(), "battlegrounds must be hidden by default")
+assert(not specs.showInCities.get(), "capital city override must default off")
 specs.hideUnavailable.set(true)
 specs.giants.set(true)
 assert(not module.frame, "an empty hidden-only selection must not create a bar")
@@ -347,6 +348,59 @@ raid, group = false, false
 specs.visibility.set("always")
 specs.instanceVisibility.set("always")
 assert(module.frame.shown, "always location mode must preserve the original visibility behavior")
+
+local mapID, subzone = 1453, "Trade District"
+local cityMaps = { [1453] = true, [1454] = true, [1455] = true, [1456] = true, [1457] = true, [1458] = true }
+C_Map = {
+    GetBestMapForUnit = function() return mapID end,
+    IsCityMap = function(id) return cityMaps[id] == true end,
+    GetAreaInfo = function(id) return ({ [976] = "Gadgetzan local", [2255] = "Everlook local" })[id] end,
+}
+GetSubZoneText = function() return subzone end
+specs.visibility.set("raid")
+specs.instanceVisibility.set("instances")
+assert(not module.frame.shown, "cities must not override filters by default")
+specs.showInCities.set(true)
+for _, city in ipairs({ 1453, 1454, 1455, 1456, 1457, 1458 }) do
+    mapID = city
+    fire("ZONE_CHANGED_NEW_AREA")
+    assert(module.frame.shown, "a capital city must bypass group and instance filters")
+end
+mapID = 1452
+for _, name in ipairs({ "Everlook local", "Gadgetzan local", "Powerfuse Port" }) do
+    subzone = name
+    fire("ZONE_CHANGED")
+    assert(module.frame.shown, name .. " must bypass group and instance filters")
+end
+subzone = "Nearby inn"
+fire("ZONE_CHANGED_INDOORS")
+assert(not module.frame.shown, "ordinary subzones must not count as cities")
+inCombat = true
+subzone = "Everlook local"
+fire("ZONE_CHANGED")
+assert(not module.frame.shown, "entering a city in combat must defer showing the bar")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(module.frame.shown, "city visibility must apply after combat")
+inCombat = true
+subzone = "Nearby inn"
+fire("ZONE_CHANGED")
+assert(module.frame.shown, "leaving a city in combat must defer hiding the bar")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(not module.frame.shown, "leaving a city must hide the bar after combat")
+subzone, instanceType = "Powerfuse Port", "pvp"
+fire("ZONE_CHANGED_NEW_AREA")
+assert(not module.frame.shown, "battleground hiding must override the city setting")
+instanceType = "none"
+C_Map.GetBestMapForUnit = function() return secretValue end
+GetSubZoneText = function() return secretValue end
+fire("ZONE_CHANGED")
+assert(not module.frame.shown and messages[#messages]:find("city map unavailable", 1, true),
+    "unreadable location data must not incorrectly show the bar")
+specs.showInCities.set("invalid")
+assert(specs.showInCities.get(), "invalid city settings must be rejected")
+specs.showInCities.set(false)
+specs.visibility.set("always")
+specs.instanceVisibility.set("always")
 specs.mainhand.set(true)
 local main = assert(button("mainhand"))
 assert(main.attributes.item == "item:20749" and main.state == "missing")
@@ -596,6 +650,52 @@ for _, potion in ipairs({ { "demon_slaying", 9224, 11406 }, { "beast_slaying", 2
     auras[aura] = nil
     rows[key].scripts.OnClick()
 end
+editor.categoryButtons.Food.scripts.OnClick()
+assert(rows.flank_au_poivre.shown and not specs.flank_au_poivre.get(), "Flank au Poivre must appear in Food")
+rows.flank_au_poivre.scripts.OnClick()
+local flank = assert(button("flank_au_poivre"))
+assert(click(flank) == "item:250069", "Flank au Poivre must use the food item, not the cooking spell")
+auras[1248420] = { expirationTime = 200 }
+fire("UNIT_AURA", "player")
+assert(flank.state == "active", "Flank au Poivre must track its shared agility buff")
+auras[1248420] = nil
+rows.flank_au_poivre.scripts.OnClick()
+
+editor.categoryButtons.Recovery.scripts.OnClick()
+for _, recovery in ipairs({ { "major_mana", 13444 }, { "major_healing", 13446 }, { "major_healthstone", 9421 }, { "thistle_tea", 7676 } }) do
+    local key, id = recovery[1], recovery[2]
+    assert(rows[key].shown and not specs[key].get(), "recovery items must appear unselected in Recovery")
+    counts[id] = 2
+    rows[key].scripts.OnClick()
+    local reminder = assert(button(key))
+    assert(click(reminder) == "item:" .. id and reminder.state == "available"
+        and reminder.count.text == "2" and reminder.timer.text == "", "recovery items must use and count their item without a buff")
+end
+local stone = assert(button("major_healthstone"))
+counts[9421], counts[19012] = 0, 1
+fire("BAG_UPDATE_DELAYED")
+assert(stone.attributes.item == "item:19012" and stone.count.text == "1"
+    and click(stone) == "item:19012", "healthstone must use an available improved variant")
+inCombat = true
+counts[19012], counts[19013] = 0, 1
+fire("BAG_UPDATE_DELAYED")
+assert(stone.attributes.item == "item:19012", "healthstone changes must not modify secure actions in combat")
+inCombat = false fire("PLAYER_REGEN_ENABLED")
+assert(stone.attributes.item == "item:19013" and click(stone) == "item:19013",
+    "healthstone variant changes must apply after combat")
+counts[19013] = 0
+fire("BAG_UPDATE_DELAYED")
+assert(stone.state == "missing" and stone.count.text == "0", "out-of-stock recovery items must be marked missing")
+counts[19012] = secretValue
+fire("BAG_UPDATE_DELAYED")
+assert(stone.state == "unknown" and stone.count.text == "?", "unreadable healthstone counts must stay unknown")
+specs.hideUnavailable.set(true)
+assert(stone.shown, "unknown recovery stock must remain visible")
+counts[19012] = 0
+fire("BAG_UPDATE_DELAYED")
+assert(not stone.shown, "hide unavailable must hide out-of-stock recovery items")
+specs.hideUnavailable.set(false)
+for _, key in ipairs({ "major_mana", "major_healing", "major_healthstone", "thistle_tea" }) do rows[key].scripts.OnClick() end
 module:ToggleEditor()
 assert(not editor:IsShown(), "manager action toggles its window")
 

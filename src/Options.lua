@@ -553,7 +553,7 @@ local function createFallbackPanel()
     local launchers = (spyModule and 1 or 0) + (mobModule and 1 or 0)
         + (tankModule and 1 or 0) + (cooldownModule and 1 or 0)
         + (ghettoModule and 1 or 0) + (lavaModule and 1 or 0) + (chatModule and 1 or 0)
-        + (consumablesModule and 1 or 0)
+        + (consumablesModule and 1 or 0) + (addon.modules.extraattack and 1 or 0)
     local anchorLaunchers = (extraModule and 1 or 0) + (tankModule and 1 or 0)
     local general = {}
     for _, key in ipairs({ "chattabs", "minimap", "wowhead" }) do
@@ -680,16 +680,24 @@ local function createFallbackPanel()
     if chatModule then
         local chat = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         chat:SetSize(290, 24)
-        chat:SetPoint("BOTTOM", 0, 56 + (launchers - 1 - (consumablesModule and 1 or 0)) * 32)
+        chat:SetPoint("BOTTOM", 0, 56 + (launchers - 1 - (consumablesModule and 1 or 0)
+            - (addon.modules.extraattack and 1 or 0)) * 32)
         chat:SetText("Chat Tabs: options")
         chat:SetScript("OnClick", function() Options:HandleCommand("chattabs") end)
     end
     if consumablesModule then
         local consumables = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
         consumables:SetSize(290, 24)
-        consumables:SetPoint("BOTTOM", 0, 56 + (launchers - 1) * 32)
+        consumables:SetPoint("BOTTOM", 0, 56 + (launchers - 1 - (addon.modules.extraattack and 1 or 0)) * 32)
         consumables:SetText("Consumables: options")
         consumables:SetScript("OnClick", function() Options:HandleCommand("consumables") end)
+    end
+    if addon.modules.extraattack then
+        local extra = CreateFrame("Button", nil, panel, "UIPanelButtonTemplate")
+        extra:SetSize(290, 24)
+        extra:SetPoint("BOTTOM", 0, 56 + (launchers - 1) * 32)
+        extra:SetText("Extra Attack: options")
+        extra:SetScript("OnClick", function() Options:HandleCommand("extraattack") end)
     end
     local anchorRow = 0
     for _, key in ipairs({ "extraattack", "tankhelper" }) do
@@ -982,7 +990,7 @@ function Options:HandleCommand(message)
         return
     end
     if message == "partycooldowns" or message == "autoghetto" or message == "lavaswim" or message == "chattabs" or message == "tankhelper"
-        or message == "consumables" then
+        or message == "consumables" or message == "extraattack" then
         local module = activeModule(message)
         if not addon.modules[message] then
             addon.Print((moduleNames[message] or message) .. " options are unavailable.")

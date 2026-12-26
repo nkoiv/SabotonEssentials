@@ -5,12 +5,14 @@ local module
 local sounds = 0
 local lastSoundPath
 local burstTimers = {}
+local yells = {}
 
 UIParent = {}
 Enum = { PlayerSwingType = { MainHand = 0 } }
 function GetTime() return now end
 function issecretvalue(...) return false end
 function PlaySoundFile(path, ...) sounds = sounds + 1 lastSoundPath = path return true end
+function SendChatMessage(message, channel) yells[#yells + 1] = { message, channel } end
 
 C_Timer = {}
 function C_Timer.NewTicker(_, callback)
@@ -57,15 +59,19 @@ module:OnEnable()
 local options = module:GetOptionsSchema().options
 assert(options[1].get() == true and options[1].default == true)
 local sealOfCommandOption
-local textEnabledOption, minBurstHitsOption
+local textEnabledOption, minBurstHitsOption, yellEnabledOption, yellTextOption
 for _, option in ipairs(options) do
     if option.key == "countSealOfCommand" then sealOfCommandOption = option end
     if option.key == "textEnabled" then textEnabledOption = option end
     if option.key == "minBurstHits" then minBurstHitsOption = option end
+    if option.key == "yellEnabled" then yellEnabledOption = option end
+    if option.key == "yellText" then yellTextOption = option end
 end
 assert(sealOfCommandOption and sealOfCommandOption.get() == false and sealOfCommandOption.default == false)
 assert(textEnabledOption)
 assert(minBurstHitsOption and minBurstHitsOption.get() == 1 and minBurstHitsOption.default == 1)
+assert(yellEnabledOption and not yellEnabledOption.get() and not yellEnabledOption.default)
+assert(yellTextOption and yellTextOption.get() == "Extra attack!" and yellTextOption.dependsOn == "yellEnabled")
 local display = frames[1]
 
 module:HandleCommand("test")
@@ -307,5 +313,43 @@ textEnabledOption.set(true)
 assert(not display.shown, "enabling text must not reveal a new below-threshold combo")
 eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 8516)
 assert(display.shown and displayedComboCount() == 2, "text must appear when the burst reaches the minimum")
+
+eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+assert(#yells == 0, "yelling must be off by default")
+yellTextOption.set("Windfury!")
+yellEnabledOption.set(true)
+eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 8516)
+burstTimers[#burstTimers].callback()
+assert(#yells == 0, "a below-threshold burst must not yell")
+eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 439440)
+assert(#yells == 0, "a burst must not yell before it settles")
+burstTimers[#burstTimers].callback()
+assert(#yells == 1 and yells[1][1] == "Windfury!" and yells[1][2] == "YELL",
+    "a multi-hit burst must yell the custom message exactly once")
+eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+assert(#yells == 1, "an empty flush must not yell")
+eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 439440)
+eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+assert(#yells == 2, "combat end must flush a qualifying burst once")
+yellEnabledOption.set(false)
+eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 439440)
+burstTimers[#burstTimers].callback()
+assert(#yells == 2, "disabling yells must apply immediately")
+yellTextOption.set("  ")
+assert(yellTextOption.get() == yellTextOption.default, "blank messages must reset to the default")
+yellEnabledOption.set(true)
+minBurstHitsOption.set(1)
+textEnabledOption.set(false)
+module:HandleCommand("sound")
+module:HandleCommand("test")
+burstTimers[#burstTimers].callback()
+assert(#yells == 3 and yells[3][1] == "Extra attack!",
+    "test bursts must yell independently of sound and combo text")
+eventFrame.scripts.OnEvent(eventFrame, "SPELL_UPDATE_COOLDOWN", 439440)
+local cancelledTimer = burstTimers[#burstTimers]
+module:HandleCommand("enable")
+assert(cancelledTimer.cancelled, "disabling the module must cancel a pending yell")
+eventFrame.scripts.OnEvent(eventFrame, "PLAYER_REGEN_ENABLED")
+assert(#yells == 3, "a cancelled burst must not yell")
 
 print("Extra Attack animation tests passed")

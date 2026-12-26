@@ -234,15 +234,19 @@ local function updateButtons()
         return
     end
     local count = tonumber(NUM_CHAT_WINDOWS) or 10
+    local leftButtonDown = IsMouseButtonDown and IsMouseButtonDown("LeftButton")
     for index = 1, count do
         local frame = _G["ChatFrame" .. index]
         local scrolled = frame and frame.AtBottom and frame:AtBottom() == false
-        setButtonVisibility(_G["ChatFrame" .. index .. "ButtonFrame"], scrolled)
-        setButtonVisibility(_G["ChatFrame" .. index .. "ScrollBar"], scrolled)
-        if frame then
-            setButtonVisibility(frame.ButtonFrame, scrolled)
-            setButtonVisibility(frame.ScrollBar, scrolled)
-            setButtonVisibility(frame.ScrollToBottomButton, scrolled)
+        -- Disabling mouse input mid-drag can prevent Blizzard's mouse-up cleanup.
+        if scrolled or not leftButtonDown then
+            setButtonVisibility(_G["ChatFrame" .. index .. "ButtonFrame"], scrolled)
+            setButtonVisibility(_G["ChatFrame" .. index .. "ScrollBar"], scrolled)
+            if frame then
+                setButtonVisibility(frame.ButtonFrame, scrolled)
+                setButtonVisibility(frame.ScrollBar, scrolled)
+                setButtonVisibility(frame.ScrollToBottomButton, scrolled)
+            end
         end
     end
     for _, name in ipairs(CHAT_BUTTONS) do

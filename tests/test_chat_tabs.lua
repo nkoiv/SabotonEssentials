@@ -84,6 +84,12 @@ local function button(alpha, mouseEnabled, children)
     }
 end
 local scrollChild = button(0.7, true)
+local scrollThumb = button(0.9, true)
+local leftButtonDown = false
+function IsMouseButtonDown(name)
+    assert(name == "LeftButton")
+    return leftButtonDown
+end
 local removedFades = {}
 function UIFrameFadeRemoveFrame(frame) removedFades[frame] = true end
 ChatFrame1ButtonFrame = button(0.8, false, { scrollChild })
@@ -92,7 +98,7 @@ ChatFrameChannelButton = button(0.5, true)
 QuickJoinToastButton = button(1, true)
 ChatFrameToggleVoiceDeafenButton = button(1, true)
 ChatFrameToggleVoiceMuteButton = button(1, true)
-ChatFrame2.ScrollBar = button(0.6, true)
+ChatFrame2.ScrollBar = button(0.6, true, { scrollThumb })
 
 local addon = { modules = {}, messages = {} }
 function addon.RegisterModule(name, module) addon.modules[name] = module end
@@ -141,6 +147,27 @@ frames[1].scripts.OnUpdate(frames[1], 0.1)
 assert(ChatFrame2.ScrollBar.alpha == 0 and not ChatFrame2.ScrollBar.mouseEnabled
     and ChatFrame2.ScrollToBottomButton.alpha == 0 and scrollChild.alpha == 1,
     "returning one window to the bottom hides only its scrolling controls")
+ChatFrame2.atBottom = false
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+leftButtonDown = true
+ChatFrame1.atBottom, ChatFrame2.atBottom = true, true
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame1ButtonFrame.alpha == 1 and scrollChild.mouseEnabled
+    and ChatFrame2.ScrollBar.alpha == 1 and scrollThumb.mouseEnabled,
+    "reaching the bottom during a drag preserves legacy and modern scrolling controls for mouse-up")
+assert(ChatFrameMenuButton.alpha == 0 and not ChatFrameMenuButton.mouseEnabled,
+    "holding the mouse does not reveal unrelated chat buttons")
+leftButtonDown = false
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame1ButtonFrame.alpha == 0 and not scrollChild.mouseEnabled
+    and ChatFrame2.ScrollBar.alpha == 0 and not scrollThumb.mouseEnabled
+    and ChatFrame2.ScrollToBottomButton.alpha == 0,
+    "scrolling controls hide on the next poll after release")
+leftButtonDown = true
+frames[1].scripts.OnUpdate(frames[1], 0.1)
+assert(ChatFrame2.ScrollBar.alpha == 0 and not scrollThumb.mouseEnabled,
+    "pressing the mouse elsewhere does not reveal hidden scrolling controls")
+leftButtonDown = false
 options[6].set(false)
 assert(ChatFrameMenuButton.alpha == 1 and ChatFrameMenuButton.mouseEnabled)
 assert(ChatFrameChannelButton.alpha == 0.5 and ChatFrame1ButtonFrame.alpha == 0.8

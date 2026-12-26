@@ -549,9 +549,23 @@ local function wallRow(guid)
 end
 local row = wallRow("Player-warrior")
 local peerRow = wallRow("Player-peerwall")
+assert(row.height == 16 and peerRow.height == 16 and row.effectText.text == "",
+    "effect-capable abilities must respect the selected minimum row height")
+local heightOption
+for _, spec in ipairs(module:GetOptionsSchema().options) do
+    if spec.key == "height" then heightOption = spec end
+end
+addon.SaveSettings()
+assert(SabotonEssentialsDB.modules.partycooldowns.height == 16, "compact row height must persist")
+heightOption.set(32)
+addon.ApplySettings({ modules = { partycooldowns = { height = 16 } } })
+assert(heightOption.get() == 16 and row.height == 16, "saved compact row height must restore to the window")
+heightOption.set(15)
+assert(heightOption.get() == 16, "invalid saved heights must not shrink rows below the supported minimum")
+heightOption.set(32)
 local windowHeight, playerY, peerY = module.frame.height, row.y, peerRow.y
 assert(row.height == 32 and peerRow.height == 32 and row.effectText.text == "",
-    "effect-capable abilities must reserve both text lines before they are active")
+    "tall rows must reserve both text lines before they are active")
 fire("UNIT_SPELLCAST_SUCCEEDED", "player", "wall-cast", 871)
 cooldowns[871] = { startTime = now, duration = 240, isEnabled = true, isOnGCD = false, modRate = 1 }
 aura = { expirationTime = now + 12, duration = 12 }
@@ -563,7 +577,17 @@ assert(row.effectText.text == "Active 12s" and row.stateText.text == "CD 4:00")
 assert(row.labelWidth == 60 and row.text.text:find("Shield Wall", 1, true),
     "active-effect status must recompute the narrower name area")
 assert(row.width == 200 and row.height == 32 and module.frame.height >= 22 + row.height * 2,
-    "active text must fit inside the clamped window even at minimum width/row height")
+    "active text must fit inside the clamped window at minimum width")
+heightOption.set(16)
+local compactHeight, compactY, compactPeerY = module.frame.height, row.y, peerRow.y
+assert(row.height == 16 and peerRow.height == 16 and row.effectText.text == ""
+    and row.stateText.text == "A12s / 4:00", "compact rows must display both active and cooldown times")
+assert(row.stateText.point[1] == "RIGHT" and row.labelWidth == 60, "compact status must stay centered in its column")
+heightOption.set(31)
+assert(row.height == 31 and row.stateText.text == "A12s / 4:00", "31px rows must use compact status")
+heightOption.set(32)
+assert(row.effectText.text == "Active 12s" and row.stateText.text == "CD 4:00",
+    "32px rows must restore the two-line status")
 now = 1002 tick()
 row = wallRow("Player-warrior")
 assert(row.effectText.text == "Active 10s" and row.stateText.text == "CD 3:58")
@@ -574,29 +598,37 @@ fire("CHAT_MSG_ADDON", "SECD1", "S|2|871:C:235:240:C:8:12", "PARTY", "Other-Tank
 row = wallRow("Player-peerwall")
 tick()
 assert(row.effectText.text == "Active 8s" and row.stateText.text == "CD 3:55")
+heightOption.set(16)
 combat = true
 aura = { expirationTime = secretValue, duration = secretValue }
 now = 1003 fire("UNIT_AURA", "player") tick()
-assert(wallRow("Player-warrior").effectText.text == "~Active 9s",
+assert(wallRow("Player-warrior").stateText.text == "~A9s / 3:57",
     "restricted aura fields must preserve timing only as an estimate")
 aura = nil
 now = 1004 fire("UNIT_AURA", "player") tick()
-assert(wallRow("Player-warrior").effectText.text == "~Active 8s", "nil in combat is not proof of aura removal")
+assert(wallRow("Player-warrior").stateText.text == "~A8s / 3:56", "nil in combat is not proof of aura removal")
 combat = false
 now = 1005 fire("UNIT_AURA", "player") tick()
 row = wallRow("Player-warrior")
 assert(row.effectText.text == "" and row.stateText.text == "3:55", "readable aura removal must keep the cooldown")
 assert(row.labelWidth == 95, "ending an effect must restore the wider name area")
+assert(module.frame.height == compactHeight and row.y == compactY and peerRow.y == compactPeerY,
+    "effect expiry must not resize or move compact rows")
+heightOption.set(32)
 now = 1011 tick()
 row = wallRow("Player-peerwall")
 assert(row.effectText.text == "" and row.stateText.text == "3:46", "remote effect expiry must resume cooldown fill")
 assert(module.frame.height == windowHeight and row.height == 32 and peerRow.height == 32
     and wallRow("Player-warrior").y == playerY and peerRow.y == peerY,
     "effect expiry must leave the window and row positions unchanged")
+heightOption.set(16)
+compactHeight, compactY, compactPeerY = module.frame.height, wallRow("Player-warrior").y, peerRow.y
 fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "next-cast", 871)
 tick()
-assert(wallRow("Player-peerwall").effectText.text == "~Active 12s", "non-reporting casts need Forever's estimated active duration")
-assert(wallRow("Player-peerwall").stateText.text == "CD ~15:00", "cast-only cooldown must not assume protection talents")
+assert(wallRow("Player-peerwall").stateText.text == "~A12s / ~15:00",
+    "compact status must retain both effect and cooldown estimates from non-reporting casts")
+assert(module.frame.height == compactHeight and wallRow("Player-warrior").y == compactY and peerRow.y == compactPeerY,
+    "starting an effect must not resize or move compact rows")
 slash("disable")
 assert(not module.frame.shown and module.ticker)
 now = 1013 tick()

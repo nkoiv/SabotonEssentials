@@ -282,6 +282,7 @@ assert(control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always",
 assert(control("CONSUMABLES", "CONFIRMATION").get() == "flasks", "flasks need confirmation by default")
 assert(not control("CONSUMABLES", "HIDEUNAVAILABLE").get(), "unavailable items are shown by default")
 assert(control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(), "battleground hiding defaults on")
+assert(not control("CONSUMABLES", "SHOWINCITIES").get(), "capital city override defaults off")
 control("CONSUMABLES", "ENABLED").set(false)
 consumable(addon, "giants").set(true)
 consumable(addon, "firepower").set(true)
@@ -296,6 +297,7 @@ control("CONSUMABLES", "INSTANCEVISIBILITY").set("instances")
 control("CONSUMABLES", "CONFIRMATION").set("all")
 control("CONSUMABLES", "HIDEUNAVAILABLE").set(true)
 control("CONSUMABLES", "HIDEBATTLEGROUNDS").set(false)
+control("CONSUMABLES", "SHOWINCITIES").set(true)
 control("CONSUMABLES", "MAINITEM").set("12404")
 addon.modules.consumables:LoadPersistentState({ position = { x = 70, y = -30 }, poisonPosition = { x = 35, y = -60 },
     poisonRanks = { poison_group_instant = 6949 } })
@@ -313,6 +315,7 @@ assert(not control("CONSUMABLES", "ENABLED").get() and consumable(addon, "giants
     and control("CONSUMABLES", "CONFIRMATION").get() == "all"
     and control("CONSUMABLES", "HIDEUNAVAILABLE").get()
     and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "SHOWINCITIES").get()
     and control("CONSUMABLES", "MAINITEM").get() == "12404"
     and addon.modules.consumables:GetPersistentState().position.x == 70
     and addon.modules.consumables:GetPersistentState().poisonPosition.x == 35
@@ -329,6 +332,7 @@ assert(control("CONSUMABLES", "ENABLED").get() and not consumable(otherCharacter
     and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "always"
     and control("CONSUMABLES", "HIDEBATTLEGROUNDS").get(),
     "another character must start with independent defaults")
+assert(not control("CONSUMABLES", "SHOWINCITIES").get(), "city visibility must be independent per character")
 control("CONSUMABLES", "POISONENABLED").set(true)
 otherCharacter.SaveSettings()
 otherCharacter = session(SabotonEssentialsDB, SabotonEssentialsCharDB)
@@ -344,6 +348,7 @@ addon = session(SabotonEssentialsDB, consumablesCharacter)
 assert(consumable(addon, "giants").get() and not consumable(addon, "mongoose").get()
     and control("CONSUMABLES", "INSTANCEVISIBILITY").get() == "instances"
     and not control("CONSUMABLES", "HIDEBATTLEGROUNDS").get()
+    and control("CONSUMABLES", "SHOWINCITIES").get()
     and control("CONSUMABLES", "MAINITEM").get() == "12404"
     and addon.modules.consumables:GetPersistentState().position.x == 70,
     "another character's changes must not affect the original character")
@@ -433,6 +438,8 @@ slash("squeak hostile")
 slash("squeak debug")
 slash("spyenhancement detect player ЇЁ")
 control("EXTRAATTACK", "TEXTARCDURATION").set(1.8)
+control("EXTRAATTACK", "YELLTEXT").set("Windfury!")
+control("EXTRAATTACK", "YELLENABLED").set(true)
 control("GATHER", "WIDTH").set(245)
 control("GATHER", "CELEBRATE_12363").set(false)
 control("GATHER", "CELEBRATION_SOUND_248819").set("squeak")
@@ -543,6 +550,9 @@ assert(control("EXTRAATTACK", "MINBURSTHITS").get() == 3)
 control("EXTRAATTACK", "MINBURSTHITS").set(4)
 assert(control("EXTRAATTACK", "COMBOTEXTFORMAT").get() == "Streak %d")
 assert(control("EXTRAATTACK", "TEXTARCDURATION").get() == 1.8)
+assert(control("EXTRAATTACK", "YELLENABLED").get()
+    and control("EXTRAATTACK", "YELLTEXT").get() == "Windfury!",
+    "extra attack yell settings must survive reload")
 assert(control("SQUEAK", "ANYHOSTILEDEATH").get())
 assert(addon.modules.squeak:GetPersistentState().debug)
 assert(control("GATHER", "WIDTH").get() == 245)

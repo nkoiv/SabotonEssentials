@@ -297,6 +297,7 @@ local function checkDependency(module, childKey, parentKey)
     values[module][parentKey] = true
 end
 checkDependency("extraattack", "comboTextFormat", "textEnabled")
+checkDependency("extraattack", "yellText", "yellEnabled")
 checkDependency("extraattack", "soundKey", "soundEnabled")
 checkDependency("tankhelper", "soundKey", "soundEnabled")
 checkDependency("tankhelper", "textArcDuration", "textEnabled")

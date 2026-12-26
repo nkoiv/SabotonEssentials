@@ -1,5 +1,22 @@
 # Saboton Essentials - Changelog
 
+## [1.2.3-beta.2] - 2026-12-26
+
+- Prevent chat-button hiding from disabling scrolling controls during a scrollbar drag, which could leave chat scrolling after mouse release.
+
+## [1.2.3-beta.1] - 2026-12-24
+
+- Add an optional custom yell once per qualifying extra attack burst, off by default.
+
+## [1.2.3-beta] - 2026-12-11
+
+- Respect Party Cooldowns row height when active-effect abilities are tracked, using a compact single-line status below 32 pixels.
+
+## [1.20.2] - 2026-12-11
+
+- Add an optional capital-city visibility override for consumables bars.
+- Add a Recovery category for major healing and mana potions, major healthstones and Thistle Tea, and add Flank au Poivre to foods.
+
 ## [1.20.1-beta.1] - 2026-12-11
 
 - Allow dragging consumable bars from their icons and reset a selected bar's position if its handle is off-screen.

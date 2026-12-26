@@ -25,6 +25,7 @@ local SOUND_OPTIONS = {
 
 local DEFAULT_COMBO_WINDOW = 1.0
 local DEFAULT_COMBO_TEXT_FORMAT = "x%d Ka-ching!"
+local DEFAULT_YELL_TEXT = "Extra attack!"
 local TICKER_INTERVAL = 0.1
 local DEFAULT_TEXT_ARC_DURATION = 0.9
 local DEFAULT_TEXT_FADE_DURATION = 0.5
@@ -62,6 +63,8 @@ local textArcDuration = DEFAULT_TEXT_ARC_DURATION
 local textFadeDuration = DEFAULT_TEXT_FADE_DURATION
 local soundEnabled = true
 local soundKey = "kaching"
+local yellEnabled = false
+local yellText = DEFAULT_YELL_TEXT
 local minBurstHits = 1
 local soundStagger = 0.09      -- seconds between the staggered sounds of a multi-hit burst
 local burstSettleTime = 0.15   -- wait this long after the last burst hit before sounding it
@@ -242,6 +245,9 @@ local function flushBurst()
     resetBurst()
     if hits >= minBurstHits then
         playBurstCascade(hits)
+        if yellEnabled then
+            SendChatMessage(yellText, "YELL")
+        end
     end
     if DEBUG and hits > 0 then
         addon.Print("Burst settled: " .. hits .. " extra attack hit(s), "
@@ -361,9 +367,10 @@ end
 local function printStatus()
     addon.Print("Enabled: " .. (enabled and "yes" or "no"))
     addon.Print("Sound: " .. (soundEnabled and findSoundOption(soundKey).label or "off"))
-    addon.Print("Minimum extra attacks per burst for sound and text: " .. minBurstHits)
+    addon.Print("Minimum extra attacks per burst for alerts: " .. minBurstHits)
     addon.Print("Burst sounds: one ka-ching per hit, staggered " .. soundStagger .. "s and +1 semitone per hit")
     addon.Print("Text: " .. (textEnabled and ("'" .. comboTextFormat .. "'") or "off"))
+    addon.Print("Yell: " .. (yellEnabled and ("'" .. yellText .. "'") or "off"))
     addon.Print(string.format("Text offset: horizontal %d, vertical %d", textOffsetX, textOffsetY))
     addon.Print(string.format("Text movement: %.1fs, fade: %.1fs", textArcDuration, textFadeDuration))
     addon.Print("Combo window: " .. comboWindow .. "s")
@@ -377,6 +384,8 @@ function ExtraAttack:GetOptionsSchema()
     return {
         name = "Extra Attack",
         enabledKey = "enabled",
+        fallbackSections = true,
+        fallbackGroups = { "General", "Combo text", "Sound", "Yell" },
         options = {
             {
                 type = "checkbox",
@@ -464,9 +473,9 @@ function ExtraAttack:GetOptionsSchema()
                 type = "slider",
                 key = "minBurstHits",
                 section = "General",
-                label = "Minimum extra attacks for sound and text",
-                tooltip = "Only show combo text and play sound when at least this many extra attacks land together within the short burst window.",
-                description = "Only bursts with this many extra attacks trigger sound or text. A burst ends after 0.15 seconds without another hit; the combo window is separate.",
+                label = "Minimum extra attacks for alerts",
+                tooltip = "Only show combo text, play sound, or yell when at least this many extra attacks land together within the short burst window.",
+                description = "Only bursts with this many extra attacks trigger sound, text, or yell. A burst ends after 0.15 seconds without another hit; the combo window is separate.",
                 min = 1,
                 max = 10,
                 step = 1,
@@ -488,6 +497,32 @@ function ExtraAttack:GetOptionsSchema()
                 format = "%.2fs",
                 get = function() return soundStagger end,
                 set = function(value) soundStagger = value end,
+            },
+            {
+                type = "checkbox",
+                key = "yellEnabled",
+                section = "Yell",
+                label = "Yell on extra attack bursts",
+                tooltip = "Yell once when a burst meets the minimum extra attack count. Nearby players can see it.",
+                default = false,
+                get = function() return yellEnabled end,
+                set = function(value)
+                    if type(value) == "boolean" then yellEnabled = value end
+                end,
+            },
+            {
+                type = "text",
+                key = "yellText",
+                section = "Yell", dependsOn = "yellEnabled",
+                label = "Yell message",
+                tooltip = "Message to yell for each qualifying burst. An empty message resets to the default.",
+                default = DEFAULT_YELL_TEXT,
+                get = function() return yellText end,
+                set = function(value)
+                    if type(value) == "string" then
+                        yellText = value:match("%S") and value or DEFAULT_YELL_TEXT
+                    end
+                end,
             },
             {
                 type = "text",
@@ -668,7 +703,7 @@ function ExtraAttack:HandleCommand(message)
             addon.Print("Usage: /saboton extraattack minhits <whole number from 1 to 10>")
         else
             minBurstHits = hits
-            addon.Print("Minimum extra attacks per burst for sound and text set to " .. minBurstHits .. ".")
+            addon.Print("Minimum extra attacks per burst for alerts set to " .. minBurstHits .. ".")
         end
     elseif command == "stagger" then
         local seconds = tonumber(rest)

@@ -365,12 +365,6 @@ local function render(now)
     local first = (page - 1) * PAGE_ROWS + 1
     local last = math.min(#list, first + PAGE_ROWS - 1)
     local rowHeight = height
-    for _, entry in ipairs(list) do
-        if entry.spell.effectDuration then
-            rowHeight = math.max(height, 32)
-            break
-        end
-    end
     for _, row in ipairs(rows) do row:Hide() row.title:Hide() end
     for index = first, last do
         local entry, displayIndex = list[index], index - first + 1
@@ -392,6 +386,7 @@ local function render(now)
             row.stateText:SetPoint("RIGHT", row, "RIGHT", -5, 0)
             row.stateText:SetWidth(90)
             row.stateText:SetJustifyH("RIGHT")
+            row.stateText:SetWordWrap(false)
             row.effectText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
             row.effectText:SetWidth(125)
             row.effectText:SetJustifyH("RIGHT")
@@ -426,6 +421,7 @@ local function render(now)
             estimated = "~" .. timeText(entry.left), unknown = "Unknown" })[entry.state]
         if entry.spell.items and entry.state == "ready" and not entry.unavailable then label = "Stone ready" end
         local effectActive = not entry.unavailable and (entry.effectLeft or 0) > 0
+        local compactEffect = effectActive and rowHeight < 32
         local ability = entry.spell.label or addon.Spells.Label(entry.spell.ids[1])
         local labelWidth = width - (effectActive and 140 or 105)
         if row.labelName ~= entry.name or row.labelAbility ~= ability or row.labelWidth ~= labelWidth then
@@ -437,12 +433,15 @@ local function render(now)
         row.text:SetPoint("RIGHT", row, "RIGHT", effectActive and -135 or -100, 0)
         row.stateText:ClearAllPoints()
         row.stateText:SetWidth(effectActive and 125 or 90)
-        row.stateText:SetPoint(effectActive and "BOTTOMRIGHT" or "RIGHT", row,
-            effectActive and "BOTTOMRIGHT" or "RIGHT", -5, effectActive and 2 or 0)
-        row.stateText:SetText(effectActive and ("CD " .. label) or label)
+        row.stateText:SetPoint(effectActive and not compactEffect and "BOTTOMRIGHT" or "RIGHT", row,
+            effectActive and not compactEffect and "BOTTOMRIGHT" or "RIGHT", -5,
+            effectActive and not compactEffect and 2 or 0)
+        local compactLabel = label == "Reported ready" and "ready" or label == "Unknown" and "?" or label
+        row.stateText:SetText(compactEffect and ((entry.effectState == "estimated" and "~A" or "A") ..
+            math.ceil(entry.effectLeft) .. "s / " .. compactLabel) or effectActive and ("CD " .. label) or label)
         row.effectText:ClearAllPoints()
         row.effectText:SetPoint("TOPRIGHT", row, "TOPRIGHT", -5, -2)
-        row.effectText:SetText(effectActive and ((entry.effectState == "estimated" and "~Active " or "Active ") ..
+        row.effectText:SetText(effectActive and not compactEffect and ((entry.effectState == "estimated" and "~Active " or "Active ") ..
             math.ceil(entry.effectLeft) .. "s") or "")
         local color = colors[entry.unavailable and "unknown" or entry.state]
         if effectActive then color = colors[entry.effectState == "active" and "active" or "estimated"] end
@@ -530,7 +529,7 @@ function Module:GetOptionsSchema()
           set = function(v) if Tracking.Number(v, 200, 600) then width = v render(GetTime()) end end },
         { type = "slider", key = "height", label = "Row height", section = "Appearance",
           allowWhenDisabled = true,
-          tooltip = "Rows are at least 32 pixels tall whenever tracked abilities can display an active-effect timer, to prevent resizing during combat.",
+          tooltip = "Below 32 pixels, active effects and cooldowns share one line: A is the active-effect time; ~ indicates an estimate.",
           min = 16, max = 40, step = 1, default = 20, format = "%dpx",
           get = function() return height end,
           set = function(v) if Tracking.Number(v, 16, 40) then height = v render(GetTime()) end end },

@@ -40,6 +40,24 @@ defaults, commands, limitations and the full release procedure.
       initializes; use `/saboton options modules` to re-enable them. Check the
       minimap timer menu with either timer module disabled.
 
+## Chat Tabs
+
+- [ ] Enable **Hide chat buttons**, scroll chat up, then drag the scrollbar to
+      the bottom while holding the left mouse button. Controls should remain
+      visible until release, then hide. Release both inside and outside chat;
+      moving the pointer afterward must not keep scrolling. Repeat with
+      another chat addon enabled and with multiple chat windows.
+- [ ] Verify mouse-wheel scrolling and the return-to-bottom button still work,
+      and that turning off **Hide chat buttons** restores the controls.
+
+## Extra Attack
+
+- [ ] Check the yell toggle defaults off and the message field works in native
+      and fallback Options. Enable it, change the message, reload and relog.
+      Verify nearby players see one yell per qualifying multi-hit burst and
+      none below the minimum or with the toggle off. Test combat-end flushing,
+      `/saboton extraattack test`, and any client or server chat restrictions.
+
 ## Travel Enhancements
 
 - [ ] Check both music checkboxes default to off and the shifting sound defaults
@@ -88,6 +106,15 @@ defaults, commands, limitations and the full release procedure.
 
 ## Consumables
 
+- [ ] Enable Always show in capital cities with raid-only and instance-only
+      filters while solo. Check faction capitals and their interiors, Everlook,
+      Gadgetzan and Powerfuse Port, then leave each town. Check combat-deferred
+      transitions, battleground hiding, reload and per-character persistence.
+      Verify Powerfuse Port's exact subzone name and non-English clients.
+- [ ] Check the Recovery filter fits and lists the major healing potion,
+      mana potion, healthstone and Thistle Tea. Use each, verify bag counts and unavailable
+      hiding, and test improved healthstone variants and combat-deferred variant
+      changes. Confirm Flank au Poivre's item and shared agility buff in Forever.
 - [ ] On a rogue and another class, check the separate poisons bar defaults,
       the independent enable/lock controls, manager search and bag filters,
       item counts, dragging and per-character persistence. Check it still works
@@ -213,6 +240,9 @@ the full beta checklist and state meanings.
       estimates and SavedVariables may not reload on affected clients.
 - [ ] Check the preview, movement and paging without interpreting simulated rows
       as transmitted data.
+- [ ] Set row height to 16, 31 and 32 pixels in native and fallback Options.
+      Verify compact active/cooldown text is readable at minimum width, tall rows
+      use two lines, effect start/end does not move rows, and height survives reload.
 
 ## Lava Swim
 

@@ -2,7 +2,7 @@ local _, addon = ...
 
 local Module = {}
 local enabled, visibility, confirmation, hideUnavailable, hideBattlegrounds = true, "group", "flasks", false, true
-local instanceVisibility = "always"
+local instanceVisibility, showInCities = "always", false
 local bars = { { selected = {}, buttons = {}, locked = true } }
 local spareBars = {}
 local events, ticker
@@ -123,6 +123,10 @@ local items = {
     { key = "wicked_regeneration", label = "Elixir of Wicked Regeneration", item = 250336, aura = 1250932, section = "Utility" },
     { key = "trolls_blood", label = "Major Troll's Blood Elixir", item = 20004, aura = 24361, section = "Utility" },
     { key = "predatory_senses", label = "Potion of Predatory Senses", item = 250327, aura = 1250889, section = "Utility" },
+    { key = "major_mana", label = "Major Mana Potion", item = 13444, instant = true, section = "Utility" },
+    { key = "major_healing", label = "Major Healing Potion", item = 13446, instant = true, section = "Utility" },
+    { key = "major_healthstone", label = "Major Healthstone", item = 9421, variants = { 9421, 19012, 19013 }, instant = true, section = "Utility" },
+    { key = "thistle_tea", label = "Thistle Tea", item = 7676, instant = true, section = "Utility" },
     { key = "poached_salmon", label = "Poached Sunscale Salmon", item = 13932, aura = 1249519, section = "Utility", sharedEffect = true },
     { key = "mightfish", label = "Mightfish Steak", item = 13934, aura = 1249519, section = "Utility", sharedEffect = true },
     { key = "nightfin", label = "Nightfin Soup", item = 13931, aura = 1249520, section = "Utility", sharedEffect = true },
@@ -138,6 +142,7 @@ local items = {
     { key = "stag_steak", label = "Steaming Stag Steak", item = 250071, aura = 1248422, section = "Utility", sharedEffect = true },
     { key = "wolf_steak", label = "Tender Wolf Steak", item = 18045, aura = 1248420, section = "Utility", sharedEffect = true },
     { key = "swiftstrike", label = "Swiftstrike Steak", item = 250072, aura = 1248420, section = "Utility", sharedEffect = true },
+    { key = "flank_au_poivre", label = "Flank au Poivre", item = 250069, aura = 1248420, section = "Utility", sharedEffect = true },
     { key = "rouladen", label = "Raptor Rouladen", item = 250076, aura = 1248421, section = "Utility", sharedEffect = true },
     { key = "pulled_raptor", label = "Prehistoric Pulled Raptor", item = 250075, aura = 1248421, section = "Utility", sharedEffect = true },
     { key = "spicy_smoothie", label = "Spicy Smoothie", item = 249875, aura = 1249926, section = "Utility", sharedEffect = true },
@@ -191,13 +196,14 @@ local categoryKeys = {
         baked_salmon = true, sunny_tea = true, sages_tea = true, spider_sausage = true, turtle_stew = true,
         goldthorn_tea = true, redgill = true, halibut = true, stag_sliders = true, stag_steak = true,
         wolf_steak = true, swiftstrike = true, rouladen = true, pulled_raptor = true, spicy_smoothie = true,
-        wicked_smoothie = true,
+        wicked_smoothie = true, flank_au_poivre = true,
     },
     Potions = {
         beast_slaying = true, demon_slaying = true, elemental_purging = true, major_frenzy = true, major_spellblasting = true,
         major_menders = true, mighty_rage = true, stoneshield = true, magic_resistance = true,
         free_action = true, predatory_senses = true,
     },
+    Recovery = { major_mana = true, major_healing = true, major_healthstone = true, thistle_tea = true },
 }
 
 local function secret(value)
@@ -225,15 +231,6 @@ local function read(fn, label, ...)
     return value, true
 end
 
-local function itemID(entry)
-    if entry.ranks then return poisonRanks[entry.key] end
-    return entry.item or tonumber(weaponItems[entry.hand])
-end
-
-local function displayItemID(entry)
-    return itemID(entry) or (entry.ranks and entry.ranks[1].item)
-end
-
 local function itemCount(id)
     local count, readable = read(C_Item and C_Item.GetItemCount, "item count", id)
     if readable and (type(count) ~= "number" or count ~= count or count < 0 or count == math.huge) then
@@ -241,6 +238,32 @@ local function itemCount(id)
         return nil, false
     end
     return count, readable
+end
+
+local function itemID(entry)
+    if entry.ranks then return poisonRanks[entry.key] end
+    if entry.variants then
+        for _, id in ipairs(entry.variants) do
+            local count, readable = itemCount(id)
+            if readable and count > 0 then return id end
+        end
+    end
+    return entry.item or tonumber(weaponItems[entry.hand])
+end
+
+local function displayItemID(entry)
+    return itemID(entry) or (entry.ranks and entry.ranks[1].item)
+end
+
+local function entryCount(entry)
+    if not entry.variants then return itemCount(itemID(entry)) end
+    local total = 0
+    for _, id in ipairs(entry.variants) do
+        local count, readable = itemCount(id)
+        if not readable then return nil, false end
+        total = total + count
+    end
+    return total, true
 end
 
 local function category(entry)
@@ -254,7 +277,7 @@ local function category(entry)
 end
 
 local barItems = {}
-for _, name in ipairs({ "Flasks", "Elixirs", "Other", "Weapons", "Food", "Drinks", "Potions" }) do
+for _, name in ipairs({ "Flasks", "Elixirs", "Other", "Weapons", "Food", "Drinks", "Potions", "Recovery" }) do
     for _, entry in ipairs(items) do
         if category(entry) == name then barItems[#barItems + 1] = entry end
     end
@@ -320,8 +343,9 @@ end
 local function shouldDisplay(entry, now, selection)
     if not enabled or not selection[entry.key] then return false end
     if not hideUnavailable then return true end
-    local count, readable = itemCount(itemID(entry))
+    local count, readable = entryCount(entry)
     if not readable or count > 0 then return true end
+    if entry.instant then return false end
     local state
     if entry.hand then state = weaponState(entry.hand) else state = auraState(entry, now) end
     return state ~= "missing"
@@ -355,6 +379,30 @@ local function showForInstance()
     return inside
 end
 
+local function inCapitalCity()
+    local mapID, mapReadable = read(C_Map and C_Map.GetBestMapForUnit, "city map", "player")
+    if mapReadable and type(mapID) == "number" then
+        local isCity, cityReadable = read(C_Map and C_Map.IsCityMap, "city status", mapID)
+        if cityReadable and isCity == true then return true end
+        if cityReadable and type(isCity) ~= "boolean" then notify("city status unavailable") end
+    else
+        notify("city map unavailable")
+    end
+    local subzone, readable = read(GetSubZoneText, "subzone")
+    if not readable then return false end
+    if type(subzone) ~= "string" then notify("subzone unavailable") return false end
+    if subzone == "" then return false end
+    if subzone == "Powerfuse Port" then return true end
+    for _, areaID in ipairs({ 976, 2255 }) do
+        local name, nameReadable = read(C_Map and C_Map.GetAreaInfo, "city area name", areaID)
+        if nameReadable then
+            if type(name) ~= "string" or name == "" then notify("city area name unavailable")
+            elseif subzone == name then return true end
+        end
+    end
+    return false
+end
+
 local function inBattleground()
     if type(IsInInstance) ~= "function" then
         notify("battleground status unavailable; bar visibility may be incorrect")
@@ -371,15 +419,21 @@ end
 
 local function updateButton(button, now)
     local entry = button.entry
+    local count, readable
+    if entry.variants then count, readable = entryCount(entry)
+    else count, readable = itemCount(button.itemID) end
     local state, remaining
-    if entry.hand then state, remaining = weaponState(entry.hand) else state, remaining = auraState(entry, now) end
-    local count, readable = itemCount(button.itemID)
+    if entry.instant then state = not readable and "unknown" or count > 0 and "available" or "missing"
+    elseif entry.hand then state, remaining = weaponState(entry.hand)
+    else state, remaining = auraState(entry, now) end
     local icon = C_Item and C_Item.GetItemIconByID
     local texture = read(icon, "item icon", button.itemID)
     button.icon:SetTexture(texture or 134400)
     button.icon:SetAlpha(state == "active" and 0.5 or 1)
     button.icon:SetDesaturated(readable and count == 0)
-    if state == "active" then
+    if state == "available" then
+        button.border:SetVertexColor(1, 1, 1, 1)
+    elseif state == "active" then
         button.border:SetVertexColor(0.35, 0.85, 0.35, 1)
     elseif state == "unknown" then
         button.border:SetVertexColor(0.5, 0.7, 1, 1)
@@ -451,11 +505,12 @@ end
 
 local function update()
     local now = GetTime()
-    if enabled and hideUnavailable and not combat() then
+    if enabled and not combat() then
         for _, bar in ipairs(bars) do
             for _, entry in ipairs(items) do
                 local button = bar.buttons[entry.key]
-                if shouldDisplay(entry, now, bar.selected) ~= (button and button.active == true or false) then
+                if (hideUnavailable and shouldDisplay(entry, now, bar.selected) ~= (button and button.active == true or false))
+                    or (entry.variants and button and button.active and button.itemID ~= itemID(entry)) then
                     layout()
                     return
                 end
@@ -701,6 +756,8 @@ local function makeButton(bar, entry)
         if entry.hand then
             GameTooltip:AddLine("Any temporary enchant or imbue on this hand counts as active.", 1, 1, 1, true)
             GameTooltip:AddLine("Click, then select the weapon to apply the item.", 1, 0.82, 0, true)
+        elseif entry.instant then
+            GameTooltip:AddLine("Click to use. Tracks bag count, not a buff or cooldown.", 1, 1, 1, true)
         else
             GameTooltip:AddLine("Click to use. Buff: " .. (self.state or "unknown") .. ".", 1, 1, 1, true)
             if entry.sharedEffect then
@@ -841,7 +898,7 @@ layout = function()
             bar.frame.handle:SetShown(not bar.locked)
             bar.frame:SetShown(enabled and (total > 0 or not bar.locked)
                 and (not hideBattlegrounds or not inBattleground())
-                and (not bar.locked or (showForGroup() and showForInstance())))
+                and (not bar.locked or (showInCities and inCapitalCity()) or (showForGroup() and showForInstance())))
         end
     end
     render(now)
@@ -860,7 +917,7 @@ end
 
 function Module:OnEnable()
     events = CreateFrame("Frame")
-    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
+    for _, event in ipairs({ "PLAYER_ENTERING_WORLD", "ZONE_CHANGED_NEW_AREA", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS", "GROUP_ROSTER_UPDATE", "PLAYER_REGEN_ENABLED",
         "PLAYER_REGEN_DISABLED", "UNIT_AURA", "BAG_UPDATE_DELAYED", "PLAYER_EQUIPMENT_CHANGED",
         "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE", "TRADE_SKILL_DATA_SOURCE_CHANGED", "NEW_RECIPE_LEARNED" }) do
         if not pcall(events.RegisterEvent, events, event) then notify("could not register " .. event) end
@@ -883,7 +940,7 @@ function Module:OnEnable()
         elseif event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE" or event == "TRADE_SKILL_DATA_SOURCE_CHANGED" then
             scanPoisonRanks()
         elseif event == "PLAYER_REGEN_ENABLED" or event == "GROUP_ROSTER_UPDATE" or event == "PLAYER_ENTERING_WORLD"
-            or event == "ZONE_CHANGED_NEW_AREA" then
+            or event == "ZONE_CHANGED_NEW_AREA" or event == "ZONE_CHANGED" or event == "ZONE_CHANGED_INDOORS" then
             layout()
             layoutPoisons()
         elseif event ~= "UNIT_AURA" or (not secret(unit) and unit == "player") then
@@ -946,6 +1003,11 @@ function Module:GetOptionsSchema()
               if type(v) ~= "boolean" then notify("invalid battleground visibility setting") return end
               hideBattlegrounds = v layout()
           end, tooltip = "Hide the bar and its drag handle in battlegrounds. Changes in combat apply afterwards." },
+        { type = "checkbox", key = "showInCities", label = "Always show in capital cities", section = "Visibility",
+          default = false, allowWhenDisabled = true, get = function() return showInCities end, set = function(v)
+              if type(v) ~= "boolean" then notify("invalid capital city visibility setting") return end
+              showInCities = v layout()
+          end, tooltip = "Ignore group and instance filters in capital cities, Everlook, Gadgetzan and Powerfuse Port. Battleground hiding still applies." },
         { type = "checkbox", key = "locked", label = "Lock bar 1 position", section = "Bars", default = true, hidden = true,
           allowWhenDisabled = true, get = function() return bars[1].locked end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid lock setting") return end
@@ -963,7 +1025,7 @@ function Module:GetOptionsSchema()
           default = false, allowWhenDisabled = true, get = function() return hideUnavailable end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid unavailable-item setting") return end
               hideUnavailable = v layout()
-          end, tooltip = "Hide only when the buff is missing and the item count is zero. Active or unknown buffs remain visible. Changes to protected buttons wait until combat ends." },
+          end, tooltip = "Hide when the buff is missing and the item count is zero, or a recovery item is out of stock. Active or unknown buffs remain visible. Changes to protected buttons wait until combat ends." },
         { type = "checkbox", key = "poisonEnabled", label = "Show poisons bar", section = "Poisons",
           default = poisonDefault, allowWhenDisabled = true, get = function() return poisonEnabled end, set = function(v)
               if type(v) ~= "boolean" then notify("invalid poisons display setting") return end
@@ -993,7 +1055,8 @@ function Module:GetOptionsSchema()
             default = false, allowWhenDisabled = true, hidden = true,
             get = function() return selected[entry.key] == true end,
             set = function(v) setSelection(entry, v) end,
-            tooltip = entry.hand and "Tracks any temporary enchant or imbue on this hand, not the selected item's identity."
+            tooltip = entry.instant and "Tracks bag count, not a buff or cooldown. Click to use this item."
+                or entry.hand and "Tracks any temporary enchant or imbue on this hand, not the selected item's identity."
                 or entry.sharedEffect and "Other items can share this buff, including different strengths. Click to use this item."
                 or "Track this buff and click its icon to use the item.",
         }
@@ -1009,7 +1072,7 @@ function Module:GetOptionsSchema()
     return { name = "Consumables", enabledKey = "enabled", options = options,
         fallbackSections = true, fallbackGroups = { "Bars", "Visibility", "Behavior", "Poisons", "Weapons" },
         action = { section = "Bars", label = "Consumable bars", button = "Manage consumables...", run = function() Module:ToggleEditor() end,
-            tooltip = "Manage bars and tracked items. Borders: green active, yellow missing, red missing and out of stock, blue or ? unknown." },
+            tooltip = "Manage bars and tracked items. Borders: green active, yellow missing, white recovery item in stock, red out of stock, blue or ? unknown." },
         actions = { { section = "Poisons", label = "Tracked poisons", button = "Manage poisons...", run = function() Module:ToggleEditor(true) end,
             tooltip = "Search and select the poisons shown on the separate bar." } } }
 end
@@ -1167,8 +1230,8 @@ function Module:CreateEditor(isPoison)
         end)
     end
     if not isPoison then
-        for index, name in ipairs({ "All", "Flasks", "Elixirs", "Food", "Drinks", "Potions", "Weapons", "Other" }) do
-            filterButton(name, 20 + (index - 1) * 73, -138, 69, panel.categoryButtons, "category")
+        for index, name in ipairs({ "All", "Flasks", "Elixirs", "Food", "Drinks", "Potions", "Recovery", "Weapons", "Other" }) do
+            filterButton(name, 20 + (index - 1) * 64, -138, 60, panel.categoryButtons, "category")
         end
     else
         panel.showRanks = CreateFrame("CheckButton", nil, panel, "UICheckButtonTemplate")
@@ -1235,6 +1298,8 @@ function Module:CreateEditor(isPoison)
                 if not itemID(entry) then GameTooltip:AddLine("Learn a recipe and open the Poisons profession to identify the rank.", 1, 0.82, 0, true) end
             elseif entry.hand then
                 GameTooltip:AddLine("Tracks any temporary enchant or imbue on this hand, not the selected item's identity.", 1, 0.82, 0, true)
+            elseif entry.instant then
+                GameTooltip:AddLine("Tracks bag count, not a buff or cooldown.", 1, 0.82, 0, true)
             elseif entry.sharedEffect then
                 GameTooltip:AddLine("Other items can share this buff, including different strengths.", 1, 0.82, 0, true)
             end
@@ -1303,7 +1368,7 @@ function Module:CreateEditor(isPoison)
             local entry, label = row.entry, itemLabel(row.entry)
             local id = itemID(entry)
             local count, readable
-            if id then count, readable = itemCount(id) end
+            if id then count, readable = entryCount(entry) end
             local owned = readable and count > 0
             row:Hide()
             if (not isPoison or entry.ranks or showPoisonRanks)
